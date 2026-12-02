@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -243,6 +243,7 @@ export type Database = {
           created_at: string
           id: string
           nickname: string
+          unlocked: string[]
           updated_at: string
         }
         ComputedFields: never
@@ -251,6 +252,7 @@ export type Database = {
           created_at?: string
           id: string
           nickname: string
+          unlocked?: string[]
           updated_at?: string
         }
         Update: {
@@ -258,7 +260,30 @@ export type Database = {
           created_at?: string
           id?: string
           nickname?: string
+          unlocked?: string[]
           updated_at?: string
+        }
+        Relationships: []
+      }
+      rate_log: {
+        Row: {
+          created_at: string
+          id: number
+          ip: string
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: never
+          ip: string
+          kind: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          ip?: string
+          kind?: string
         }
         Relationships: []
       }
@@ -447,8 +472,17 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      log_room: {
+        Args: { p_avatar: string; p_code: string; p_host: string; p_nickname: string }
+        Returns: boolean
+      }
+      log_session: {
+        Args: { p_code: string; p_game: string; p_result?: Json; p_session: string; p_winner?: string }
+        Returns: boolean
+      }
       match_restricted_until: { Args: { p_mid: string }; Returns: string }
       merge_guest: { Args: { p_device: string }; Returns: undefined }
+      rate_ok: { Args: { p_kind: string; p_limit: number }; Returns: boolean }
       record_game: {
         Args: {
           p_avatar: string
