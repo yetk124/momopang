@@ -2,7 +2,7 @@ import type { AppleState } from '../games/apple/engine'
 import { findTens } from '../games/apple/engine'
 import { N, SHAPES, fits, previewClear, type BlockState } from '../games/block/engine'
 import { WORDS, type DrawState } from '../games/draw/engine'
-import { fiveFruit, type HalliState } from '../games/halli/engine'
+import { fiveFruit, visibleTop, type HalliState } from '../games/halli/engine'
 import type { RushState } from '../games/rush/engine'
 import { puzzleOf, type SpotState } from '../games/spot/engine'
 import { allowedStarts, type WordState } from '../games/word/engine'
@@ -79,8 +79,8 @@ export class Bot {
       case 'halli': {
         const h = st as HalliState
         if (h.turn === me && t >= h.pauseUntil && h.decks[me]?.length) this.once(`flip-${h.flips}`, rand(900, 1700), () => this.send({ type: 'act', a: { type: 'flip' } }))
-        if (h.flips > 0 && !h.locked && !h.clearPending) {
-          if (fiveFruit(h.top) >= 0) this.once(`bell-${h.flips}`, rand(650, 1250), () => this.send({ type: 'act', a: { type: 'bell' } }))
+        if (h.flips > 0 && !h.locked && !h.clearPending && !h.judge && t >= h.revealAt) {
+          if (fiveFruit(visibleTop(h, t)) >= 0) this.once(`bell-${h.flips}`, rand(650, 1250), () => this.send({ type: 'act', a: { type: 'bell' } }))
           else if (Math.random() < 0.0015) this.once(`oops-${h.flips}`, rand(300, 600), () => this.send({ type: 'act', a: { type: 'bell' } }))
         }
         break

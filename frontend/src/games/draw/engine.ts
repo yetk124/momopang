@@ -78,6 +78,8 @@ export const drawEngine: Engine<DrawState, DrawAction> = {
     }
     return null
   },
+  /** 화면 타이머: 그리는 중이면 이번 라운드 남은 시간 */
+  timer: (s, t) => (s.phase === 'draw' ? ROUND_MS - (t - s.roundStart) : 0),
   isOver: (s) => s.phase === 'done',
   result(s) {
     const scores: Record<string, number> = {}; const stats: Record<string, Record<string, number>> = {}

@@ -11,9 +11,13 @@ export const fruitSrc = (k: number) => FRUIT_IMG[`../../assets/fruits/${FRUITS[k
 const images: HTMLImageElement[] = []
 function img(k: number) {
   if (typeof Image === 'undefined') return null
-  if (!images[k]) { const i = new Image(); i.src = fruitSrc(k); images[k] = i }
+  if (!images[k]) { const i = new Image(); i.decoding = 'async'; i.src = fruitSrc(k); images[k] = i }
   return images[k]
 }
+/** 큰 과일은 합칠 때 처음 나와서, 그때 그림이 안 불러와져 있으면 빈 원이 보였어요 → 미리 다 불러두기 */
+export function preloadFruits() { FRUITS.forEach((_, k) => { const i = img(k); void i?.decode?.().catch(() => {}) }) }
+if (typeof window !== 'undefined') setTimeout(preloadFruits, 1500) // 앱 켜고 잠시 뒤 미리 불러두기
+const IMG_SCALE = 1.08 // 그림 테두리 여백만큼 살짝 크게
 const DROP_GAP_MS = 450
 
 /** 상대 스냅샷 검증: [x, y, k] 정수 묶음, 최대 80개 */
@@ -25,17 +29,25 @@ function cleanSnap(d: unknown): { f: number[]; s: number } | null {
   return { f: o.f as number[], s: o.s }
 }
 
-function draw(ctx: CanvasRenderingContext2D, w: World | { fruits: { x: number; y: number; k: number }[] }, scale: number, danger: boolean) {
-  ctx.setTransform(scale, 0, 0, scale, 0, 0)
-  ctx.clearRect(0, 0, BOX_W, BOX_H)
-  ctx.fillStyle = '#FFF7EA'; ctx.fillRect(0, 0, BOX_W, BOX_H)
+type DrawFruit = { x: number; y: number; k: number }
+function drawFruit(ctx: CanvasRenderingContext2D, f: DrawFruit) {
+  const r = RADIUS[f.k], s = r * IMG_SCALE, im = img(f.k)
+  // 그림이 바닥·벽 밖으로 잘려 테두리만 선처럼 남지 않게 안쪽으로 맞춤
+  const cx = Math.max(s, Math.min(BOX_W - s, f.x)), cy = Math.min(BOX_H - s, f.y)
+  if (im?.complete && im.naturalWidth) ctx.drawImage(im, cx - s, cy - s, s * 2, s * 2)
+  else { ctx.fillStyle = '#FFE9D2'; ctx.strokeStyle = '#E8C79A'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke() }
+}
+/** 과일통 그리기. guide: 조준선 x (과일 뒤에 그림) */
+function draw(ctx: CanvasRenderingContext2D, w: { fruits: DrawFruit[] }, danger: boolean, guide?: { x: number; y: number }) {
+  const c = ctx.canvas
+  // 캔버스 전체를 먼저 칠해서 가장자리에 이전 그림이 남지 않게 (가로·세로 배율을 각각 맞춤)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.fillStyle = '#FFF7EA'; ctx.fillRect(0, 0, c.width, c.height)
+  ctx.setTransform(c.width / BOX_W, 0, 0, c.height / BOX_H, 0, 0)
   ctx.strokeStyle = danger ? '#F05A4E' : 'rgba(240,90,78,.35)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 2
   ctx.beginPath(); ctx.moveTo(0, DANGER_Y); ctx.lineTo(BOX_W, DANGER_Y); ctx.stroke(); ctx.setLineDash([])
-  for (const f of w.fruits) {
-    const r = RADIUS[f.k], im = img(f.k)
-    if (im?.complete && im.naturalWidth) ctx.drawImage(im, f.x - r * 1.08, f.y - r * 1.08, r * 2.16, r * 2.16)
-    else { ctx.fillStyle = '#F2554A'; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.fill() }
-  }
+  if (guide) { ctx.strokeStyle = 'rgba(143,123,234,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(guide.x, guide.y); ctx.lineTo(guide.x, BOX_H); ctx.stroke() }
+  for (const f of w.fruits) drawFruit(ctx, f)
 }
 
 export function SuikaGame({ state, t, meId, oppId }: GameProps<SuikaState>) {
@@ -55,6 +67,7 @@ export function SuikaGame({ state, t, meId, oppId }: GameProps<SuikaState>) {
 
   // 물리 + 그리기 루프
   useEffect(() => {
+    preloadFruits()
     let raf = 0, prev = performance.now(), lastReport = 0, lastSnap = 0
     let sent = { score: -1, best: -1, n: -1, over: -1 }
     const loop = (now: number) => {
@@ -68,14 +81,14 @@ export function SuikaGame({ state, t, meId, oppId }: GameProps<SuikaState>) {
         if (cw && (c.width !== cw || c.height !== ch)) { c.width = cw; c.height = ch }
         const ctx = c.getContext('2d')
         if (ctx) {
-          const sc = c.width / BOX_W
-          draw(ctx, w, sc, w.dangerSince !== null)
-          if (!w.over && !timeUpRef.current) {
-            // 조준선 + 떨어뜨릴 과일
-            shown.current += (aim.current - shown.current) * 0.3 // 부드럽게 따라가기
-            const k = nextKind(state.seed, w.drops), r = RADIUS[k], x = Math.max(r, Math.min(BOX_W - r, shown.current))
-            ctx.strokeStyle = 'rgba(143,123,234,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, DROP_Y + r); ctx.lineTo(x, BOX_H); ctx.stroke()
-            const im = img(k); if (im?.complete) { ctx.globalAlpha = now - lastDrop.current < DROP_GAP_MS ? 0.35 : 1; ctx.drawImage(im, x - r * 1.08, DROP_Y - r * 1.08, r * 2.16, r * 2.16); ctx.globalAlpha = 1 }
+          const aiming = !w.over && !timeUpRef.current
+          const k = nextKind(state.seed, w.drops), r = RADIUS[k]
+          if (aiming) shown.current += (aim.current - shown.current) * 0.3 // 부드럽게 따라가기
+          const x = Math.max(r, Math.min(BOX_W - r, shown.current))
+          draw(ctx, w, w.dangerSince !== null, aiming ? { x, y: DROP_Y + r } : undefined)
+          if (aiming) {
+            // 떨어뜨릴 과일
+            ctx.globalAlpha = now - lastDrop.current < DROP_GAP_MS ? 0.35 : 1; drawFruit(ctx, { x, y: DROP_Y, k }); ctx.globalAlpha = 1
           }
         }
       }
@@ -99,7 +112,7 @@ export function SuikaGame({ state, t, meId, oppId }: GameProps<SuikaState>) {
     if (!snap || !c) return
     const ctx = c.getContext('2d'); if (!ctx) return
     const fruits = []; for (let i = 0; i < snap.f.length; i += 3) fruits.push({ x: snap.f[i], y: snap.f[i + 1], k: snap.f[i + 2] })
-    draw(ctx, { fruits }, c.width / BOX_W, false)
+    draw(ctx, { fruits }, false)
   }), [oppId])
 
   // PC: 마우스가 과일통 밖에 있어도 좌우를 따라오고, ← → 키로 움직이고 스페이스로 떨어뜨리기

@@ -50,7 +50,7 @@ const ACTIONS: Record<GameId, (a: Record<string, unknown>) => boolean> = {
   rush: (a) => isInt(a.cell, 0, 8),
   block: (a) => isInt(a.h, 0, 2) && isInt(a.r, -1, 10) && isInt(a.c, -1, 10),
   apple: (a) => ['r1', 'c1', 'r2', 'c2'].every((k) => isInt(a[k], 0, 20)),
-  halli: (a) => a.type === 'flip' || a.type === 'bell',
+  halli: (a) => a.type === 'flip' || (a.type === 'bell' && (a.ct === undefined || isNum(a.ct, 0, 600_000))),
   draw: (a) => a.type === 'clear' || (a.type === 'guess' && isStr(a.text, 40)),
   spot: (a) => isNum(a.x, 0, 1) && isNum(a.y, 0, 1),
   word: (a) => isStr(a.word, 20),
@@ -74,7 +74,7 @@ export function cleanIntent(i: unknown, game: GameId | undefined): Intent | null
     case 'act': {
       if (!game || !isObj(i.a) || !ACTIONS[game](i.a)) return null
       // 알려진 키만 골라 새 객체로 (예상 못 한 필드·__proto__ 등 차단)
-      const KEYS = ['type', 'cell', 'h', 'r', 'c', 'r1', 'c1', 'r2', 'c2', 'x', 'y', 'text', 'word', 'choice', 'dir', 'score', 'best', 'n', 'over']
+      const KEYS = ['type', 'cell', 'h', 'r', 'c', 'r1', 'c1', 'r2', 'c2', 'x', 'y', 'text', 'word', 'choice', 'dir', 'score', 'best', 'n', 'over', 'ct']
       const a: Record<string, unknown> = Object.create(null)
       for (const k of KEYS) if (Object.prototype.hasOwnProperty.call(i.a, k)) a[k] = i.a[k]
       if (typeof a.text === 'string') a.text = filterGuessInput(a.text)

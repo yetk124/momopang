@@ -10,7 +10,7 @@ export interface Session {
   game: GameId
   seed: number
   clock: Clock
-  state: any
+  state: unknown
   /** 플레이어별 마지막으로 처리된 입력 seq (낙관적 업데이트 보정용) */
   ack: Record<string, number>
 }
@@ -55,7 +55,7 @@ export type Intent =
 export type Msg =
   | { t: 'room'; s: RoomState }
   | { t: 'intent'; from: string; seq: number; i: Intent }
-  | { t: 'eph'; from: string; k: string; d: any }
+  | { t: 'eph'; from: string; k: string; d: unknown }
   | { t: 'ping'; from: string; t0: number }
   | { t: 'pong'; to: string; t0: number; h: number }
   | { t: 'hello'; from: string } // 게스트 입장 신호 → 호스트가 room 재전송

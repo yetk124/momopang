@@ -87,7 +87,7 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
   // 상대 스트로크 수신
   useEffect(() => onEph((from, k, d) => {
     if (from === meId) return
-    if (k === 'clear' && d?.round === roundRef.current) { strokes.current.clear(); redraw(); return }
+    if (k === 'clear' && typeof d === 'object' && d !== null && 'round' in d && d.round === roundRef.current) { strokes.current.clear(); redraw(); return }
     if (k !== 'stroke') return
     const st = cleanStroke(d)
     if (!st || st.round !== roundRef.current) return
@@ -118,6 +118,8 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
   }
   const move = (e: React.PointerEvent) => { if (!cur.current) return; const [x, y] = pos(e); const p = cur.current.s.pts; if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) > 0.004) { const from = p.length; p.push(x, y); paint(cur.current.s, from) } }
   const up = () => { if (!cur.current) return; if (flushTimer.current) clearInterval(flushTimer.current); flush(true); cur.current = null }
+  // 그리는 도중 게임이 끝나 화면이 사라져도 전송 타이머가 남지 않게
+  useEffect(() => () => { if (flushTimer.current) clearInterval(flushTimer.current) }, [])
 
   const lastGuess = useRef(state.guesses.length)
   useEffect(() => {
@@ -177,8 +179,9 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
       ) : null}
 
       <div className="flex flex-wrap gap-1.5 justify-center min-h-[30px]">
-        {state.guesses.slice(-5).map((g, i) => (
-          <span key={i} className={`rounded-full px-3 py-1 text-[14px] font-bold animate-pop ${g.ok ? 'bg-mint-300' : g.pid === meId ? 'bg-lav-100' : 'bg-peach-100'}`}>{g.ok ? '정답!' : g.text}</span>
+        {state.guesses.slice(-5).map((g, i, arr) => (
+          // 전체 목록에서의 순번을 key로 (뒤 5개만 보여줘서 i만 쓰면 새 글이 올 때 애니메이션이 엉켜요)
+          <span key={state.guesses.length - arr.length + i} className={`rounded-full px-3 py-1 text-[14px] font-bold animate-pop ${g.ok ? 'bg-mint-300' : g.pid === meId ? 'bg-lav-100' : 'bg-peach-100'}`}>{g.ok ? '정답!' : g.text}</span>
         ))}
       </div>
 

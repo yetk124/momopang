@@ -11,7 +11,7 @@ export interface GameResultData {
  * predict=true면 게스트도 자기 입력을 미리 적용(낙관적 업데이트) 후 호스트 상태로 보정한다.
  * t = 게임 시작 후 경과 ms (일시정지 시간 제외)
  */
-export interface Engine<S = any, A = any> {
+export interface Engine<S = unknown, A = unknown> {
   id: GameId
   predict?: boolean
   init(seed: number, players: string[]): S

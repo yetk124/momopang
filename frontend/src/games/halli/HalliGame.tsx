@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Bell } from '../../components/Icons'
 import { HALLI_CARDS } from './cards'
 import { sfx } from '../../lib/sfx'
-import { useStore } from '../../store'
+import { nowGameMs, useStore } from '../../store'
 import type { GameProps } from '../rush/RushGame'
-import { AUTO_FLIP_MS, FRUITS, type Card, type HalliState } from './engine'
+import { AUTO_FLIP_MS, FRUITS, visibleTop, type Card, type HalliState } from './engine'
 
 const CARD_H = 'min(25dvh, 200px)'
 function FruitCard({ card, k, fresh }: { card: Card | null; k: number; fresh?: boolean }) {
@@ -32,26 +32,24 @@ export function HalliGame({ state, t, meId, oppId }: GameProps<HalliState>) {
       const id = b.t; setTimeout(() => setBanner((x) => (x?.id === id ? null : x)), 1400)
     }
   }, [state.bell]) // eslint-disable-line react-hooks/exhaustive-deps
-  const deckLen = useRef<Record<string, number>>(Object.fromEntries(Object.entries(state.decks).map(([k, v]) => [k, v.length])))
-  const [fresh, setFresh] = useState<string | null>(null)
-  useEffect(() => {
-    for (const [id, d] of Object.entries(state.decks)) {
-      if (deckLen.current[id] !== d.length) { setFresh(id); const fid = id; setTimeout(() => setFresh((f) => (f === fid ? null : f)), 900) }
-      deckLen.current[id] = d.length
-    }
-  }, [state.decks])
+  // 카드는 revealAt 시각에 두 사람 화면에 동시에 나타나요
+  const revealed = t >= state.revealAt
+  const top = visibleTop(state, t)
+  const fresh = revealed && state.lastBy && t < state.revealAt + 900 ? state.lastBy : null
   const flips = useRef(state.flips)
-  useEffect(() => { if (state.flips !== flips.current) { flips.current = state.flips; sfx.flip() } }, [state.flips])
+  useEffect(() => { if (revealed && state.flips !== flips.current) { flips.current = state.flips; sfx.flip() } }, [revealed, state.flips])
+  /** 화면 카드 묶음 번호 (새 카드가 보일 때만 뒤집기 애니메이션) */
+  const cardKey = (id: string) => (state.decks[id]?.length ?? 0) + (!revealed && state.lastBy === id ? 1 : 0)
 
-  const myTurn = state.turn === meId && t >= state.pauseUntil && state.decks[meId]?.length > 0
-  const autoPct = Math.min(100, ((t - state.lastFlip) / AUTO_FLIP_MS) * 100)
+  const myTurn = state.turn === meId && t >= state.pauseUntil && !state.judge && state.decks[meId]?.length > 0
+  const autoPct = Math.max(0, Math.min(100, ((t - state.lastFlip) / AUTO_FLIP_MS) * 100))
   const me = state.p[meId]
   const locked = t < (me?.lockUntil ?? 0)
 
   const side = (id: string, mine?: boolean) => (
     <div className={`flex-1 rounded-3xl p-3 flex flex-col gap-2 ${mine ? 'bg-peach-100' : 'bg-lav-100'} ${state.turn === id ? 'ring-[3px] ring-offset-2 ring-offset-cream ' + (mine ? 'ring-peach-400' : 'ring-lav-300') : ''}`}>
       <div className="flex items-center justify-between text-[13px] font-extrabold"><span>{mine ? '내 카드' : '상대방 카드'}</span><span className="tabular-nums text-ink-soft">덱 {state.decks[id]?.length ?? 0}</span></div>
-      <FruitCard card={state.top[id]} k={state.decks[id]?.length ?? 0} fresh={fresh === id} />
+      <FruitCard card={top[id]} k={cardKey(id)} fresh={fresh === id} />
     </div>
   )
 
@@ -64,7 +62,7 @@ export function HalliGame({ state, t, meId, oppId }: GameProps<HalliState>) {
           : <div className="w-40 h-1.5 rounded-full bg-white overflow-hidden"><div className="h-full bg-lav-300" style={{ width: `${autoPct}%` }} /></div>}
       </div>
       <button
-        onPointerDown={(e) => { e.preventDefault(); if (locked) return; setRing((x) => x + 1); sfx.bell(); act({ type: 'bell' }) }}
+        onPointerDown={(e) => { e.preventDefault(); if (locked) return; setRing((x) => x + 1); sfx.bell(); act({ type: 'bell', ct: Math.round(nowGameMs()) }) }}
         style={{ height: 'min(19dvh, 160px)', width: 'min(19dvh, 160px)' }} className={`relative mx-auto grid place-items-center rounded-full active:scale-95 transition ${locked ? 'opacity-50' : ''}`} aria-label="종 치기">
         <span className="absolute inset-3 rounded-full bg-butter-100" />
         <Bell key={ring} className={`relative w-[82%] h-auto ${ring ? 'animate-ring' : ''}`} />

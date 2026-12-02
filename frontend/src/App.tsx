@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { IcGear, IcHome, IcTrophy } from './components/Icons'
 import { Toast } from './components/ui'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { History } from './screens/History'
 import { Home } from './screens/Home'
 import { Onboarding } from './screens/Onboarding'
@@ -52,6 +53,7 @@ export default function App() {
   return (
     <div className="min-h-[100dvh] flex justify-center">
       <div className="app-bg relative w-full max-w-[440px] min-h-[100dvh] flex flex-col shadow-[0_0_60px_-20px_rgba(120,90,160,.25)]">
+        <ErrorBoundary where={screen} resetKey={screen} onExit={() => { const st = useStore.getState(); if (st.room) st.leaveRoom(); else st.go('home') }}>
         {screen === 'onboard' && <Onboarding />}
         {screen === 'home' && <Home />}
         {screen === 'room' && <Room />}
@@ -59,6 +61,7 @@ export default function App() {
         {screen === 'settings' && <Settings />}
         {screen === 'notfound' && <NotFound />}
         {screen === 'invite' && <InviteError />}
+        </ErrorBoundary>
         {(screen === 'home' || screen === 'history' || screen === 'settings') && <BottomNav current={screen} />}
         <Toast />
         {splash && <Splash onDone={() => setSplash(false)} />}

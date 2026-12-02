@@ -68,7 +68,7 @@ let bestRtt = Infinity
 let matchAuto = false
 /** 방을 나갈 때마다 1씩 올려서, 나간 뒤 늦게 도착한 방 상태가 화면을 되살리지 않게 함 */
 let roomGen = 0
-type EphListener = (from: string, k: string, d: any) => void
+type EphListener = (from: string, k: string, d: unknown) => void
 const ephListeners = new Set<EphListener>()
 export const onEph = (fn: EphListener) => { ephListeners.add(fn); return () => { ephListeners.delete(fn) } }
 
@@ -350,6 +350,12 @@ export function selectGameView(st: State, now: number) {
   const eng = ENGINES[sess.game]
   if (eng.predict && !st.isHost) for (const p of st.pending) { const nx = eng.apply(state, st.me.id, p.a, t); if (nx) state = nx }
   return { state, t, game: sess.game, meta: META[sess.game] }
+}
+
+/** 지금 게임 시각 (서버와 맞춘 시계 기준) — 종 누른 순간 기록용 */
+export function nowGameMs() {
+  const st = useStore.getState(); const sess = st.room?.session
+  return sess ? gameMs(sess.clock, Date.now() + st.offset) : 0
 }
 
 /** 새로고침 후 진행 중이던 방 복구 */

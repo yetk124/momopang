@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Avatar } from '../components/Avatar'
 import { SafetyActions } from '../components/SafetyActions'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { kakaoShareAvailable, preloadKakao, shareRoomToKakao } from '../lib/kakaoShare'
 import { track } from '../lib/analytics'
 import trophyWin from '../assets/trophy-crown.webp'
@@ -11,7 +12,9 @@ import { Button, Confetti, ConfirmSheet, Pill, TimerPill, TopBar, useNow } from 
 import { AppleGame } from '../games/apple/AppleGame'
 import { BlockGame } from '../games/block/BlockGame'
 import { DrawGame } from '../games/draw/DrawGame'
-import { ROUND_MS } from '../games/draw/engine'
+import type { GameStates } from '../games/states'
+import type { GameId } from '../games/types'
+import type { GameProps } from '../games/rush/RushGame'
 import { HalliGame } from '../games/halli/HalliGame'
 import { ENGINES, GAMES, META } from '../games/registry'
 import { RushGame } from '../games/rush/RushGame'
@@ -231,6 +234,12 @@ function Away({ room }: { room: RoomState }) {
 }
 
 // ───────── 게임 화면 ─────────
+/** 게임 id → 화면 컴포넌트. 상태 타입은 게임마다 달라서, game과 짝이 맞는 상태가 온다는 걸(호스트 엔진이 만든 상태) 이 한 곳에서만 맞춰요 */
+const GAME_VIEWS: { [G in GameId]: ComponentType<GameProps<GameStates[G]>> } = {
+  rush: RushGame, halli: HalliGame, apple: AppleGame, block: BlockGame, draw: DrawGame, spot: SpotGame, word: WordGame, quiz: QuizGame,
+  bomb: BombGame, memory: MemoryGame, pairs: PairsGame, merge: MergeGame, suika: SuikaGame, omok: OmokGame, balance: BalanceGame,
+}
+
 function GameScreen({ room }: { room: RoomState }) {
   const now = useNow(100)
   const st = useStore()
@@ -240,10 +249,8 @@ function GameScreen({ room }: { room: RoomState }) {
   if (!view || !me) return null
   const scores = ENGINES[view.game].result(view.state).scores
   const eng = ENGINES[view.game]
-  let remain: number | null = view.meta.durationMs - view.t
-  if (view.game === 'draw') remain = view.state.phase === 'draw' ? ROUND_MS - (view.t - view.state.roundStart) : 0
-  else if (eng.timer) remain = eng.timer(view.state, view.t)
-  const props = { state: view.state, t: view.t, meId, oppId: opp?.id ?? '' }
+  const remain: number | null = eng.timer ? eng.timer(view.state, view.t) : view.meta.durationMs - view.t
+  const GameView = GAME_VIEWS[view.game] as ComponentType<GameProps<unknown>>
   return (
     <div className="h-[100svh] overflow-hidden flex flex-col no-select">
       <div className="flex items-center justify-between px-3 pt-2" style={{ paddingTop: 'max(.5rem, env(safe-area-inset-top))' }}>
@@ -261,21 +268,9 @@ function GameScreen({ room }: { room: RoomState }) {
         )}
       </div>
       <div className="flex-1 flex flex-col px-4 pb-4 min-h-0" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
-        {view.game === 'rush' && <RushGame {...props} />}
-        {view.game === 'halli' && <HalliGame {...props} />}
-        {view.game === 'apple' && <AppleGame {...props} />}
-        {view.game === 'block' && <BlockGame {...props} />}
-        {view.game === 'draw' && <DrawGame {...props} />}
-        {view.game === 'spot' && <SpotGame {...props} />}
-        {view.game === 'word' && <WordGame {...props} />}
-        {view.game === 'quiz' && <QuizGame {...props} />}
-        {view.game === 'bomb' && <BombGame {...props} />}
-        {view.game === 'memory' && <MemoryGame {...props} />}
-        {view.game === 'pairs' && <PairsGame {...props} />}
-        {view.game === 'merge' && <MergeGame {...props} />}
-        {view.game === 'suika' && <SuikaGame {...props} />}
-        {view.game === 'omok' && <OmokGame {...props} />}
-        {view.game === 'balance' && <BalanceGame {...props} />}
+        <ErrorBoundary where={`game_${view.game}`} resetKey={room.session?.id} onExit={() => st.leaveRoom()}>
+          <GameView state={view.state} t={view.t} meId={meId} oppId={opp?.id ?? ''} />
+        </ErrorBoundary>
       </div>
       <ConfirmSheet open={leaving} title="게임을 그만둘까요?" desc="지금 나가면 상대방의 승리로 처리돼요." confirm="나가기" onClose={() => setLeaving(false)} onConfirm={() => st.leaveRoom()} />
     </div>
