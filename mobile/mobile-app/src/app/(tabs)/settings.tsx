@@ -1,5 +1,6 @@
 // 설정 — 웹 screens/Settings.tsx 와 같은 구성
 // 약관·개인정보 처리 방침 문구는 웹과 같은 파일(@shared/lib/legalDocs)을 사용
+import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { PanResponder, Pressable, ScrollView, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -12,6 +13,7 @@ import { Button, ConfirmSheet, Sheet, T, Toast, TopBar } from '@/components/ui';
 import { unblockPlayer, useBlocks } from '@shared/lib/safety';
 import { C, R, SHADOW } from '@/design/theme';
 import { isKakao, kakaoDeleteAccount, kakaoSignOut, signInWithKakao } from '@/lib/kakao';
+import { kakaoKeyHash } from '@/lib/kakaoShare';
 import { sfx } from '@/lib/sound';
 import { useProfile, useToast, type Settings as S } from '@/store/app';
 
@@ -102,6 +104,9 @@ export default function Settings() {
   const showToast = useToast((s) => s.show);
   const [sheet, setSheet] = useState<'profile' | 'notify' | 'lang' | 'reset' | 'logout' | 'withdraw' | 'blocks' | Doc | null>(null);
   const blocks = useBlocks();
+  // 빌드한 안드로이드 앱에서만: 카카오 디벨로퍼스에 등록할 키 해시 (눌러서 복사)
+  const [keyHash, setKeyHash] = useState<string | null>(null);
+  useEffect(() => { void kakaoKeyHash().then(setKeyHash); }, []);
   // 카카오 로그인 상태 (웹 lib/account isKakao 와 같은 값)
   const [kakaoOn, setKakaoOn] = useState(isKakao());
   const [busy, setBusy] = useState(false);
@@ -168,6 +173,7 @@ export default function Settings() {
         <Group title="앱 정보">
           <Row label="연결 방식" right={<T style={{ fontSize: 14, color: C.inkMute }}>온라인</T>} />
           <Row label="버전" right={<T style={{ fontSize: 14, color: C.inkMute }}>0.1.0 (모바일)</T>} />
+          {keyHash && <Row label="카카오 키 해시" onPress={() => { void Clipboard.setStringAsync(keyHash).then(() => showToast('키 해시를 복사했어요')); }} right={<T numberOfLines={1} style={{ fontSize: 12, color: C.inkMute, maxWidth: 170 }}>{keyHash}</T>} />}
           <Row last label="처음부터 다시 시작" onPress={() => setSheet('reset')} right={<T w="bold" style={{ fontSize: 13, color: '#C9433A' }}>초기화</T>} />
         </Group>
         <T style={{ textAlign: 'center', fontSize: 12, color: C.inkMute }}>통화는 카카오톡·전화·디스코드로, 게임은 모모팡에서!</T>

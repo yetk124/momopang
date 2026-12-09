@@ -8,14 +8,16 @@
     "scheme": "momopang",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.yetk124.momopang"
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#F5F2FF",
         "foregroundImage": "./assets/images/adaptive-icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.yetk124.momopang"
     },
     "web": {
       "output": "server",
@@ -29,6 +31,27 @@
           "backgroundColor": "#F5F2FF",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
+        }
+      ],
+      "expo-notifications",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraMavenRepos": [
+              "https://devrepo.kakao.com/nexus/content/groups/public/"
+            ]
+          }
+        }
+      ],
+      [
+        "@react-native-kakao/core",
+        {
+          "nativeAppKey": "b2a339472b712c80c466e895e2026caf",
+          "android": {},
+          "ios": {
+            "handleKakaoOpenUrl": true
+          }
         }
       ]
     ],
