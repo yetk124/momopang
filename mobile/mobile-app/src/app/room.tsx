@@ -2,7 +2,7 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { Animated, Easing, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ENGINES, GAMES, META } from '@shared/games/registry';
@@ -29,6 +29,7 @@ import { SpotGame } from '@/games/SpotGame';
 import { SuikaGame } from '@/games/SuikaGame';
 import { WordGame } from '@/games/WordGame';
 import { balanceMatch } from '@shared/games/balance/engine';
+import { sfx } from '@/lib/sound';
 import { useToast } from '@/store/app';
 import { MOBILE_GAMES, gameView, useRoom } from '@/store/room';
 
@@ -48,6 +49,7 @@ export default function RoomScreen() {
   // 뒤로가기 등으로 화면이 닫히면 방도 정리
   useEffect(() => () => { if (useRoom.getState().room) useRoom.getState().leaveRoom(); }, []);
 
+  const away = useRoom((s) => s.hostAwaySince);
   if (!room) return <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.lav50 }}><T w="bold" style={{ color: C.inkSoft }}>방에 연결하는 중…</T></SafeAreaView>;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.lav50 }}>
@@ -55,6 +57,11 @@ export default function RoomScreen() {
       {room.phase === 'playing' && <GameScreen room={room} />}
       {room.phase === 'result' && <Result room={room} />}
       {room.phase === 'countdown' && <Countdown room={room} />}
+      {away && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 60, left: 16, right: 16, alignItems: 'center' }}>
+          <Pill bg="#FFE4E1" color="#C9433A">방장 연결이 끊겼어요 · 다시 연결되길 기다리는 중…</Pill>
+        </View>
+      )}
       <Toast />
     </SafeAreaView>
   );
@@ -72,7 +79,11 @@ function Lobby({ room }: { room: RoomState }) {
   const leaveRoom = useRoom((s) => s.leaveRoom);
   const showToast = useToast((s) => s.show);
   const [leaving, setLeaving] = useState(false);
+  const mode = useRoom((s) => s.mode);
+  const isHost = useRoom((s) => s.isHost);
   const g = room.game ? META[room.game] : null;
+  // 초대: 방 코드 + 웹 초대 링크 (웹 친구는 링크로, 앱 친구는 코드로 입장)
+  const invite = () => { void Share.share({ message: `모모팡에서 같이 놀자! 🎮\n방 코드: ${room.code}\nhttps://momopang.vercel.app/join?code=${room.code}` }); };
   const canReady = !!g && !!opp && opp.connected;
   const status = !opp ? '친구를 기다리는 중…' : !g ? '어떤 게임을 할까요?' : opp.ready && me?.ready ? '곧 시작해요!' : opp.ready ? `${opp.nickname}님은 준비 완료!` : '상대방이 준비 중이에요';
   const pick = (id: GameId) => {
@@ -84,7 +95,7 @@ function Lobby({ room }: { room: RoomState }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="게임 방" onBack={() => setLeaving(true)} right={<Pill bg="rgba(255,255,255,.8)" color={C.inkSoft}>봇 연습</Pill>} />
+      <TopBar title="게임 방" onBack={() => setLeaving(true)} right={<Pill bg="rgba(255,255,255,.8)" color={C.inkSoft}>{mode === 'bot' ? '봇 연습' : room.code}</Pill>} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 4 }}>
           <PlayerBubble p={me} label="나" />
@@ -92,6 +103,14 @@ function Lobby({ room }: { room: RoomState }) {
           {opp ? <PlayerBubble p={opp} /> : <View style={{ width: 96 }} />}
         </View>
         <View style={{ alignItems: 'center' }}><Pill>{status}</Pill></View>
+        {!opp && mode === 'supabase' && (
+          <View style={[{ borderRadius: R['3xl'], backgroundColor: C.white, padding: 16, alignItems: 'center' }, SHADOW.soft]}>
+            <T w="bold" style={{ fontSize: 13, color: C.inkSoft }}>친구에게 코드를 알려주세요</T>
+            <T w="heavy" selectable style={{ fontSize: 34, letterSpacing: 6, marginVertical: 4, color: C.lav600 }}>{room.code}</T>
+            <T style={{ fontSize: 12, color: C.inkMute, marginBottom: 10 }}>웹(momopang.vercel.app)·앱 어디서든 같은 코드로 들어올 수 있어요</T>
+            <Button style={{ alignSelf: 'stretch' }} onPress={invite}>초대 보내기</Button>
+          </View>
+        )}
 
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -148,7 +167,7 @@ function Lobby({ room }: { room: RoomState }) {
         </Button>
         {canReady && <T style={{ textAlign: 'center', fontSize: 11, color: C.inkMute, marginTop: 4 }}>둘 다 준비하면 3초 뒤에 시작해요</T>}
       </View>
-      <ConfirmSheet open={leaving} title="방에서 나갈까요?" desc="방장이 나가면 방이 닫혀요." confirm="나가기" onClose={() => setLeaving(false)} onConfirm={() => { setLeaving(false); leaveRoom(); }} />
+      <ConfirmSheet open={leaving} title="방에서 나갈까요?" desc={isHost ? '방장이 나가면 방이 닫혀요.' : '언제든 같은 코드로 다시 들어올 수 있어요.'} confirm="나가기" onClose={() => setLeaving(false)} onConfirm={() => { setLeaving(false); leaveRoom(); }} />
     </View>
   );
 }
@@ -176,6 +195,7 @@ function Countdown({ room }: { room: RoomState }) {
   const n = Math.ceil(Math.max(0, (room.countdownEnd ?? 0) - now) / 1000);
   const g = room.game ? META[room.game] : null;
   const s = useRef(new Animated.Value(0.6)).current;
+  useEffect(() => { if (n > 0) sfx.count(); else sfx.go(); }, [n]);
   useEffect(() => { s.setValue(0.6); Animated.timing(s, { toValue: 1, duration: 300, easing: Easing.out(Easing.back(2)), useNativeDriver: true }).start(); }, [n, s]);
   return (
     <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(59,53,65,.25)', alignItems: 'center', justifyContent: 'center' }}>

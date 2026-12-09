@@ -7,6 +7,7 @@ import { ROUNDS, ROUND_MS, chosung, type DrawState } from '@shared/games/draw/en
 import { cleanStroke, filterGuessInput } from '@shared/net/validate';
 import { PopIn, T } from '@/components/ui';
 import { C, F, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { onEph, useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -97,7 +98,7 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
   const showHint = !drawing && elapsed > 30_000;
   const solved = state.phase === 'reveal' && state.solvedAt !== null;
   const solver = solved ? state.guesses.find((g) => g.ok)?.pid : null;
-  const sendGuess = () => { if (guess.trim() && state.phase === 'draw') { act({ type: 'guess', text: guess }); setGuess(''); } };
+  const sendGuess = () => { if (guess.trim() && state.phase === 'draw') { sfx.tap(); act({ type: 'guess', text: guess }); setGuess(''); } };
 
   return (
     <View style={{ flex: 1, gap: 8 }}>

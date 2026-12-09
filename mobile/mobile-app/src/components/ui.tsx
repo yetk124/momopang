@@ -8,6 +8,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMG } from '@/design/assets';
 import { C, F, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useToast } from '@/store/app';
 import { IcBack } from './Icons';
 
@@ -32,7 +33,7 @@ export function Button({ variant = 'primary', onPress, disabled, children, style
   const off = disabled && variant === 'primary';
   return (
     <Pressable
-      onPress={onPress} disabled={disabled}
+      onPress={onPress ? () => { sfx.tap(); onPress(); } : undefined} disabled={disabled}
       style={({ pressed }) => [{
         minHeight: 52, borderRadius: R['2xl'], paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
         backgroundColor: off ? C.lav200 : v.bg, borderWidth: v.border ? 1 : 0, borderColor: v.border,
@@ -206,11 +207,12 @@ export function PopIn({ k, children, style }: { k: unknown; children: ReactNode;
 }
 
 /** 틀렸을 때 좌우로 흔들기 (웹 animate-shake) — k 가 바뀌면 흔듦 */
-export function Shake({ k, children, style }: { k: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Shake({ k, children, style, silent }: { k: number; children: ReactNode; style?: StyleProp<ViewStyle>; silent?: boolean }) {
   const x = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!k) return;
+    if (!silent) sfx.error(); // 틀렸을 때 소리·진동 (웹과 동일)
     Animated.sequence([-6, 6, -4, 4, 0].map((toValue) => Animated.timing(x, { toValue, duration: 50, useNativeDriver: true }))).start();
-  }, [k, x]);
+  }, [k, x]); // eslint-disable-line react-hooks/exhaustive-deps
   return <Animated.View style={[style, { transform: [{ translateX: x }] }]}>{children}</Animated.View>;
 }

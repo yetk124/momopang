@@ -6,6 +6,7 @@ import Svg, { Circle, Defs, G, Line, RadialGradient, Rect, Stop } from 'react-na
 import { OMOK_MAX_TIMEOUTS, OMOK_N, type OmokState } from '@shared/games/omok/engine';
 import { T } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 
 export interface GameProps<S> { state: S; t: number; meId: string; oppId: string }
@@ -39,8 +40,8 @@ export function OmokGame({ state, t, meId, oppId }: GameProps<OmokState>) {
     if (c < 0 || row < 0 || c >= OMOK_N || row >= OMOK_N) return;
     const cell = row * OMOK_N + c;
     if (state.board[cell]) return;
-    if (ghost === cell) { act({ cell }); setGhost(null); }
-    else setGhost(cell);
+    if (ghost === cell) { sfx.tap(); act({ cell }); setGhost(null); }
+    else { sfx.count(); setGhost(cell); }
   };
 
   const colorName = (v: number) => (v === 1 ? '흑' : '백');

@@ -7,6 +7,7 @@ import { checkWord } from '@shared/lib/dict';
 import { filterWordInput, filterWordTyping } from '@shared/net/validate';
 import { PopIn, T } from '@/components/ui';
 import { C, F, R } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -27,8 +28,8 @@ export function WordGame({ state, t, meId }: GameProps<WordState>) {
     setChecking(true);
     const ok = await checkWord(w);
     setChecking(false);
-    if (ok === false) { setLocal({ text: `'${w}'은(는) 사전에 없는 단어예요`, at: Date.now() }); return; }
-    act({ word: w }); setText(''); setLocal(null);
+    if (ok === false) { sfx.error(); setLocal({ text: `'${w}'은(는) 사전에 없는 단어예요`, at: Date.now() }); return; }
+    sfx.pop(); act({ word: w }); setText(''); setLocal(null);
   };
   useEffect(() => { if (!local) return; const id = setTimeout(() => setLocal(null), 2200); return () => clearTimeout(id); }, [local]);
   useEffect(() => { setLocal(null); }, [state.turn]);

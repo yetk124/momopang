@@ -1,7 +1,7 @@
 // 설정 — 웹 screens/Settings.tsx 와 같은 구성
 // 약관·개인정보 처리 방침 문구는 웹과 같은 파일(@shared/lib/legalDocs)을 사용
-import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { PanResponder, Pressable, ScrollView, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DOCS, type Doc } from '@shared/lib/legalDocs';
@@ -10,6 +10,8 @@ import { IcNext } from '@/components/Icons';
 import { ProfileForm } from '@/components/ProfileForm';
 import { Button, Sheet, T, Toast, TopBar } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { isKakao, kakaoSignOut, signInWithKakao } from '@/lib/kakao';
+import { sfx } from '@/lib/sound';
 import { useProfile, useToast, type Settings as S } from '@/store/app';
 
 const ic = (d: string) => (
@@ -32,7 +34,41 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
     </Pressable>
   );
 }
-function Row({ icon, label, right, onPress, last }: { icon?: ReactNode; label: string; right?: ReactNode; onPress?: () => void; last?: boolean }) {
+/** 볼륨 슬라이더 (웹 input range 와 같은 0~100, 5단위) — 끌거나 눌러서 조절 */
+function Slider({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  const [w, setW] = useState(0);
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const live = useRef({ x: 0, w: 0, onChange });
+  useEffect(() => { live.current.w = w; live.current.onChange = onChange; });
+  const pick = (px: number) => {
+    const { x, w: tw } = live.current; if (!tw) return;
+    const v = Math.round(Math.max(0, Math.min(1, (px - x) / tw)) * 20) * 5;
+    live.current.onChange(v);
+  };
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e) => { const px = e.nativeEvent.pageX; ref.current?.measureInWindow((x: number) => { live.current.x = x; pick(px); }); },
+    onPanResponderMove: (_, g) => pick(g.moveX),
+  })).current;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 48, paddingRight: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.lav50 }}>
+      <View ref={ref} {...pan.panHandlers} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: value }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => onChange(Math.max(0, Math.min(100, value + (e.nativeEvent.actionName === 'increment' ? 10 : -10))))}
+        style={{ flex: 1, height: 32, justifyContent: 'center' }}>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: C.lav100 }}>
+          <View style={{ width: `${value}%`, height: '100%', borderRadius: 3, backgroundColor: C.lav400 }} />
+        </View>
+        {w > 0 && <View style={[{ position: 'absolute', left: (value / 100) * w - 11, width: 22, height: 22, borderRadius: 11, backgroundColor: C.white, borderWidth: 3, borderColor: C.lav400 }, SHADOW.soft]} />}
+      </View>
+      <T w="bold" style={{ width: 40, textAlign: 'right', fontSize: 13, color: C.inkSoft }}>{`${value}%`}</T>
+    </View>
+  );
+}
+
+function Row({ icon, label, right, onPress, last, noBorder }: { icon?: ReactNode; label: string; right?: ReactNode; onPress?: () => void; last?: boolean; noBorder?: boolean }) {
   const inner = (
     <>
       {icon}
@@ -40,7 +76,7 @@ function Row({ icon, label, right, onPress, last }: { icon?: ReactNode; label: s
       {right ?? <IcNext size={20} color={C.inkMute} />}
     </>
   );
-  const style = { minHeight: 52, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, paddingHorizontal: 16, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.lav50 };
+  const style = { minHeight: 52, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, paddingHorizontal: 16, borderBottomWidth: last || noBorder ? 0 : 1, borderBottomColor: C.lav50 };
   return onPress
     ? <Pressable onPress={onPress} style={({ pressed }) => [style, pressed && { backgroundColor: C.lav50 }]}>{inner}</Pressable>
     : <View style={style}>{inner}</View>;
@@ -62,7 +98,16 @@ export default function Settings() {
   const set = useProfile((s) => s.setSettings);
   const reset = useProfile((s) => s.reset);
   const showToast = useToast((s) => s.show);
-  const [sheet, setSheet] = useState<'profile' | 'notify' | 'lang' | 'reset' | Doc | null>(null);
+  const [sheet, setSheet] = useState<'profile' | 'notify' | 'lang' | 'reset' | 'logout' | Doc | null>(null);
+  // 카카오 로그인 상태 (웹 lib/account isKakao 와 같은 값)
+  const [kakaoOn, setKakaoOn] = useState(isKakao());
+  const [busy, setBusy] = useState(false);
+  const kakao = async () => {
+    setBusy(true);
+    try { if ((await signInWithKakao()) === 'ok') { setKakaoOn(true); showToast('카카오 계정에 연결했어요'); } }
+    catch (e) { showToast((e as Error).message); }
+    setBusy(false);
+  };
   const doc = sheet && sheet in DOCS ? DOCS[sheet as Doc] : null;
   const toggle = (key: keyof S, label: string) => <Toggle label={label} on={st[key] as boolean} onChange={(v) => set({ [key]: v } as Partial<S>)} />;
 
@@ -76,19 +121,25 @@ export default function Settings() {
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <T w="heavy" numberOfLines={1} style={{ fontSize: 17, flexShrink: 1 }}>{profile?.nickname}</T>
-                <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: C.lav50 }}><T w="bold" style={{ fontSize: 11, color: C.inkSoft }}>게스트</T></View>
+                {kakaoOn
+                  ? <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#FEE500' }}><T w="bold" style={{ fontSize: 11 }}>kakao</T></View>
+                  : <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: C.lav50 }}><T w="bold" style={{ fontSize: 11, color: C.inkSoft }}>게스트</T></View>}
               </View>
               <T style={{ fontSize: 13, color: C.inkMute }}>닉네임 · 아바타 바꾸기</T>
             </View>
             <IcNext size={20} color={C.inkMute} />
           </Pressable>
-          {!kid && <Row label="카카오로 기록 저장하기" onPress={() => showToast('카카오 로그인은 곧 열려요')} />}
+          {!kid && (kakaoOn
+            ? <Row label="로그아웃" onPress={() => setSheet('logout')} right={<T w="bold" style={{ fontSize: 13, color: C.inkMute }}>카카오 연결됨</T>} />
+            : <Row label="카카오로 기록 저장하기" onPress={() => void kakao()} right={<T w="bold" style={{ fontSize: 13, color: C.inkMute }}>{busy ? '로그인 중…' : '폰을 바꿔도 기록 유지'}</T>} />)}
           <Row last label="어린이 모드 (만 14세 미만)" right={<Toggle label="어린이 모드" on={kid} onChange={(v) => { setKid(v); showToast(v ? '어린이 모드를 켰어요 · 랜덤 매칭이 꺼져요' : '어린이 모드를 껐어요'); }} />} />
         </Group>
 
         <Group title="환경 설정">
-          <Row icon={ICONS.bgm} label="배경음 설정" right={toggle('bgm', '배경음')} />
-          <Row icon={ICONS.sfx} label="효과음 설정" right={toggle('sfx', '효과음')} />
+          <Row icon={ICONS.bgm} label="배경음 설정" right={toggle('bgm', '배경음')} noBorder={st.bgm} />
+          {st.bgm && <Slider label="배경음 크기" value={st.bgmVol} onChange={(v) => set({ bgmVol: v })} />}
+          <Row icon={ICONS.sfx} label="효과음 설정" right={toggle('sfx', '효과음')} noBorder={st.sfx} />
+          {st.sfx && <Slider label="효과음 크기" value={st.sfxVol} onChange={(v) => { if (v !== st.sfxVol) { set({ sfxVol: v }); sfx.tap(); } }} />}
           <Row icon={ICONS.vibe} label="진동 설정" right={toggle('vibe', '진동')} />
           <Row icon={ICONS.bell} label="알림 설정" onPress={() => setSheet('notify')} />
           {kid
@@ -141,6 +192,13 @@ export default function Settings() {
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Button variant="secondary" style={{ flex: 1 }} onPress={() => setSheet(null)}>취소</Button>
           <Button variant="danger" style={{ flex: 1 }} onPress={() => { setSheet(null); reset(); }}>초기화</Button>
+        </View>
+      </Sheet>
+      <Sheet open={sheet === 'logout'} onClose={() => setSheet(null)} title="로그아웃할까요?">
+        <T style={{ color: C.inkSoft, marginBottom: 20 }}>{'카카오 계정 연결을 끊고 게스트로 돌아가요.\n기록은 계정에 남아 있어서 다시 로그인하면 불러와요.'}</T>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Button variant="secondary" style={{ flex: 1 }} onPress={() => setSheet(null)}>취소</Button>
+          <Button variant="danger" style={{ flex: 1 }} onPress={() => { setSheet(null); void kakaoSignOut().then(() => { setKakaoOn(false); showToast('로그아웃했어요'); }); }}>로그아웃</Button>
         </View>
       </Sheet>
       <Sheet open={!!doc} onClose={() => setSheet(null)} title={doc?.title}>

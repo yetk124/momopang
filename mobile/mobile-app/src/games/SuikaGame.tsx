@@ -8,6 +8,7 @@ import { BOX_H, BOX_W, DANGER_Y, DROP_Y, FRUITS, RADIUS, drop, newWorld, nextKin
 import { Fit, T } from '@/components/ui';
 import { FRUIT_IMG } from '@/design/assets';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { onEph, useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -90,7 +91,7 @@ export function SuikaGame({ state, t, meId, oppId }: GameProps<SuikaState>) {
     const w = world.current, now = Date.now();
     if (w.over || timeUpRef.current || now - lastDrop.current < DROP_GAP_MS) return;
     lastDrop.current = now; shown.current = aim.current;
-    drop(w, nextKind(state.seed, w.drops), aim.current);
+    sfx.tap(); drop(w, nextKind(state.seed, w.drops), aim.current);
   };
   const dropRef = useRef(dropNow);
   useEffect(() => { dropRef.current = dropNow; });

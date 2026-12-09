@@ -8,6 +8,7 @@ import { HALLI_CARDS } from '@shared/games/halli/cards';
 import { AUTO_FLIP_MS, FRUITS, visibleTop, type Card, type HalliState } from '@shared/games/halli/engine';
 import { PopIn, T } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { nowGameMs, useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -64,7 +65,7 @@ export function HalliGame({ state, t, meId, oppId }: GameProps<HalliState>) {
     if (locked) return;
     ring.setValue(0);
     Animated.sequence([-14, 12, -8, 5, 0].map((v) => Animated.timing(ring, { toValue: v, duration: 90, useNativeDriver: true }))).start();
-    act({ type: 'bell', ct: Math.round(nowGameMs()) });
+    sfx.bell(); act({ type: 'bell', ct: Math.round(nowGameMs()) });
   };
   const rotate = ring.interpolate({ inputRange: [-14, 14], outputRange: ['-14deg', '14deg'] });
 
@@ -95,7 +96,7 @@ export function HalliGame({ state, t, meId, oppId }: GameProps<HalliState>) {
         <Animated.View style={{ transform: [{ rotate }] }}><Bell size={bellSize * 0.82} /></Animated.View>
       </Pressable>
       <T w="bold" style={{ textAlign: 'center', fontSize: 15 }}>같은 과일이 <T w="heavy" style={{ color: C.apple }}>5개</T>가 되면 종을 눌러요!</T>
-      <Pressable disabled={!myTurn} onPress={() => act({ type: 'flip' })}
+      <Pressable disabled={!myTurn} onPress={() => { sfx.flip(); act({ type: 'flip' }); }}
         style={[{ marginTop: 'auto', height: 56, borderRadius: R['2xl'], alignItems: 'center', justifyContent: 'center', backgroundColor: myTurn ? C.peach400 : 'rgba(255,255,255,.7)' }, myTurn && SHADOW.pop]}>
         <T w="heavy" style={{ fontSize: 16, color: myTurn ? C.white : C.inkMute }}>{myTurn ? '내 차례! 카드 뒤집기' : state.decks[meId]?.length ? '상대 차례예요' : '내 카드를 다 썼어요'}</T>
       </Pressable>
