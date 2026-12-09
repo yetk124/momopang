@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/ui'
 import { GAMES } from '../games/registry'
-import { kakaoShareAvailable, shareRoomToKakao } from '../lib/kakaoShare'
+import { preloadKakao, shareRoomToKakao } from '../lib/kakaoShare'
 import { cleanNickname } from '../net/validate'
 
 function readParams() {
@@ -25,7 +25,9 @@ export function SharePage() {
     const ok = await shareRoomToKakao({ ...p, url: `${location.origin}/join?code=${p.code}` })
     setState(ok ? 'sent' : 'fail')
   }
-  useEffect(() => { if (p && kakaoShareAvailable()) void send() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // 자동 전송은 하지 않음: iOS는 사용자가 직접 누른 동작에서만 카카오톡 앱으로 넘어가고, 자동으로 부르면 '카카오톡이 실행되지 않나요?' 안내 페이지가 뜸
+  // → SDK만 미리 불러두고, 버튼을 누르는 순간 바로 전송
+  useEffect(() => { if (p) preloadKakao() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="min-h-[100dvh] flex justify-center">
@@ -36,9 +38,9 @@ export function SharePage() {
         ) : (
           <>
             <p className="text-[15px] text-ink-soft">방 코드 <b className="text-ink tracking-widest">{p.code}</b>{p.game ? ` · ${p.game}` : ''}</p>
-            <Button className="w-full" onClick={() => void send()}>{state === 'idle' ? '카카오톡 열기' : '다시 보내기'}</Button>
+            <Button className="w-full" onClick={() => void send()}>{state === 'idle' ? '카카오톡으로 보내기' : '다시 보내기'}</Button>
             <p className="text-[13px] text-ink-mute">
-              {state === 'fail' ? '카카오톡을 열지 못했어요. 앱의 "초대 보내기"로 링크를 보내 주세요.' : '보낸 뒤 이 창을 닫고 모모팡 앱으로 돌아가요.'}
+              {state === 'fail' ? '카카오톡을 열지 못했어요. 앱의 "초대 보내기"로 링크를 보내 주세요.' : state === 'sent' ? '보낸 뒤 왼쪽 위 ✓(완료)를 눌러 모모팡 앱으로 돌아가요.' : '버튼을 누르면 카카오톡에서 보낼 친구를 고를 수 있어요.'}
             </p>
           </>
         )}
