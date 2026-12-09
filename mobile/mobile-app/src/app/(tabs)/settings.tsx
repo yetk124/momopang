@@ -8,9 +8,10 @@ import { DOCS, type Doc } from '@shared/lib/legalDocs';
 import { Avatar } from '@/components/Avatar';
 import { IcNext } from '@/components/Icons';
 import { ProfileForm } from '@/components/ProfileForm';
-import { Button, Sheet, T, Toast, TopBar } from '@/components/ui';
+import { Button, ConfirmSheet, Sheet, T, Toast, TopBar } from '@/components/ui';
+import { unblockPlayer, useBlocks } from '@shared/lib/safety';
 import { C, R, SHADOW } from '@/design/theme';
-import { isKakao, kakaoSignOut, signInWithKakao } from '@/lib/kakao';
+import { isKakao, kakaoDeleteAccount, kakaoSignOut, signInWithKakao } from '@/lib/kakao';
 import { sfx } from '@/lib/sound';
 import { useProfile, useToast, type Settings as S } from '@/store/app';
 
@@ -24,6 +25,7 @@ const ICONS = {
   bell: ic('M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0'),
   lang: ic('M4 5h9M8.5 3v2M6 5c0 4 3 7 6 8M11 5c0 4-3 7-6 8M13 21l4-9 4 9M14.5 18h5'),
   chart: ic('M4 20V10M10 20V4M16 20v-7M22 20H2'),
+  block: ic('M12 3a9 9 0 100 18 9 9 0 000-18zM5.6 5.6l12.8 12.8'),
 };
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -98,7 +100,8 @@ export default function Settings() {
   const set = useProfile((s) => s.setSettings);
   const reset = useProfile((s) => s.reset);
   const showToast = useToast((s) => s.show);
-  const [sheet, setSheet] = useState<'profile' | 'notify' | 'lang' | 'reset' | 'logout' | Doc | null>(null);
+  const [sheet, setSheet] = useState<'profile' | 'notify' | 'lang' | 'reset' | 'logout' | 'withdraw' | 'blocks' | Doc | null>(null);
+  const blocks = useBlocks();
   // 카카오 로그인 상태 (웹 lib/account isKakao 와 같은 값)
   const [kakaoOn, setKakaoOn] = useState(isKakao());
   const [busy, setBusy] = useState(false);
@@ -114,7 +117,7 @@ export default function Settings() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.lav50 }} edges={['top']}>
       <TopBar title="설정" />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32, gap: 20 }}>
+      <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32, gap: 20 }}>
         <Group title="내 계정">
           <Pressable onPress={() => setSheet('profile')} style={({ pressed }) => [{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: C.lav50 }, pressed && { backgroundColor: C.lav50 }]}>
             {profile && <Avatar id={profile.avatar} size={52} />}
@@ -130,7 +133,10 @@ export default function Settings() {
             <IcNext size={20} color={C.inkMute} />
           </Pressable>
           {!kid && (kakaoOn
-            ? <Row label="로그아웃" onPress={() => setSheet('logout')} right={<T w="bold" style={{ fontSize: 13, color: C.inkMute }}>카카오 연결됨</T>} />
+            ? <>
+                <Row label="로그아웃" onPress={() => setSheet('logout')} right={<T w="bold" style={{ fontSize: 13, color: C.inkMute }}>카카오 연결됨</T>} />
+                <Row label="회원 탈퇴" onPress={() => setSheet('withdraw')} right={<T w="bold" style={{ fontSize: 13, color: '#C9433A' }}>탈퇴</T>} />
+              </>
             : <Row label="카카오로 기록 저장하기" onPress={() => void kakao()} right={<T w="bold" style={{ fontSize: 13, color: C.inkMute }}>{busy ? '로그인 중…' : '폰을 바꿔도 기록 유지'}</T>} />)}
           <Row last label="어린이 모드 (만 14세 미만)" right={<Toggle label="어린이 모드" on={kid} onChange={(v) => { setKid(v); showToast(v ? '어린이 모드를 켰어요 · 랜덤 매칭이 꺼져요' : '어린이 모드를 껐어요'); }} />} />
         </Group>
@@ -142,6 +148,10 @@ export default function Settings() {
           {st.sfx && <Slider label="효과음 크기" value={st.sfxVol} onChange={(v) => { if (v !== st.sfxVol) { set({ sfxVol: v }); sfx.tap(); } }} />}
           <Row icon={ICONS.vibe} label="진동 설정" right={toggle('vibe', '진동')} />
           <Row icon={ICONS.bell} label="알림 설정" onPress={() => setSheet('notify')} />
+          {(!kid || blocks.length > 0) && (
+            <Row icon={ICONS.block} label="차단 목록" onPress={() => setSheet('blocks')}
+              right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><T style={{ fontSize: 14, color: C.inkMute }}>{`${blocks.length}명`}</T><IcNext size={20} color={C.inkMute} /></View>} />
+          )}
           {kid
             ? <Row icon={ICONS.chart} label="사용 통계 보내기" right={<T style={{ fontSize: 13, color: C.inkMute }}>어린이 모드라 꺼져 있어요</T>} />
             : <Row icon={ICONS.chart} label="사용 통계 보내기" right={toggle('analytics', '사용 통계')} />}
@@ -167,13 +177,39 @@ export default function Settings() {
         <ProfileForm submitLabel="저장" onDone={() => setSheet(null)} />
       </Sheet>
       <Sheet open={sheet === 'notify'} onClose={() => setSheet(null)} title="알림 설정">
-        <T style={{ fontSize: 13, color: C.inkMute, marginBottom: 12 }}>앱을 보고 있을 때 화면 위에 짧게 알려드려요.</T>
+        <T style={{ fontSize: 13, color: C.inkMute, marginBottom: 12 }}>앱을 보고 있을 땐 화면 위에, 통화 앱 등으로 넘어가 있을 땐 폰 알림으로 알려드려요.</T>
         <View style={{ borderRadius: R['3xl'], backgroundColor: C.white, overflow: 'hidden' }}>
           <Row label="친구 입장·퇴장 알림" right={toggle('notifyJoin', '입장 알림')} />
           <Row label="상대 준비 완료 알림" right={toggle('notifyReady', '준비 알림')} />
           <Row last label="재경기 요청 알림" right={toggle('notifyRematch', '재경기 알림')} />
         </View>
       </Sheet>
+      <Sheet open={sheet === 'blocks'} onClose={() => setSheet(null)} title="차단 목록">
+        <T style={{ fontSize: 13.5, color: C.inkSoft, marginBottom: 12 }}>{`차단한 사람은 랜덤 매칭에서 다시 만나지 않아요.${kakaoOn ? ' 카카오 계정에 저장돼요.' : ' 이 기기에만 저장돼요.'}`}</T>
+        {blocks.length === 0
+          ? <T style={{ paddingVertical: 32, textAlign: 'center', fontSize: 14, color: C.inkMute }}>차단한 사람이 없어요</T>
+          : <View style={{ borderRadius: R['3xl'], backgroundColor: 'rgba(255,255,255,.85)', overflow: 'hidden' }}>
+              {blocks.map((b, i) => (
+                <View key={b.mid} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: C.lav50 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T w="bold" numberOfLines={1} style={{ fontSize: 15 }}>{b.name || '알 수 없음'}</T>
+                    <T style={{ fontSize: 12, color: C.inkMute }}>{`${new Date(b.at).toLocaleDateString('ko-KR')} 차단`}</T>
+                  </View>
+                  <Pressable onPress={() => { void unblockPlayer(b.mid); showToast(`${b.name || '상대'}님 차단을 풀었어요`); }}
+                    style={{ height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: C.lav50, justifyContent: 'center' }}>
+                    <T w="bold" style={{ fontSize: 13, color: C.inkSoft }}>차단 해제</T>
+                  </Pressable>
+                </View>
+              ))}
+            </View>}
+      </Sheet>
+      <ConfirmSheet open={sheet === 'withdraw'} title="정말 탈퇴할까요?" desc="카카오 계정 연결과 저장된 프로필·게임 기록·랭킹이 모두 삭제되고 되돌릴 수 없어요." confirm="탈퇴하기"
+        onClose={() => setSheet(null)}
+        onConfirm={async () => {
+          setSheet(null);
+          try { await kakaoDeleteAccount(); setKakaoOn(false); showToast('탈퇴했어요 · 그동안 고마웠어요'); }
+          catch (e) { showToast((e as Error).message); }
+        }} />
       <Sheet open={sheet === 'lang'} onClose={() => setSheet(null)} title="언어 설정">
         <View style={{ borderRadius: R['3xl'], backgroundColor: C.white, overflow: 'hidden' }}>
           {([['ko', '한국어', true], ['en', 'English', false], ['ja', '日本語', false]] as const).map(([k, label, ok], i) => (

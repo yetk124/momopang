@@ -23,7 +23,7 @@ export const F = {
 export const SHADOW = {
   card: { shadowColor: '#785AA0', shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
   soft: { shadowColor: '#785AA0', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  pop: { shadowColor: '#8F7BEA', shadowOpacity: 0.55, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  pop: { shadowColor: '#8F7BEA', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
 } as const
 
 export const R = { lg: 16, xl: 20, '2xl': 24, '3xl': 28, '4xl': 32 } as const

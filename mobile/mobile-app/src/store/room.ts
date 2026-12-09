@@ -6,13 +6,16 @@ import { create } from 'zustand';
 import { toAvatarId } from '@shared/components/Avatar';
 import { ENGINES, META } from '@shared/games/registry';
 import type { GameId } from '@shared/games/types';
-import { saveHistory } from '@shared/lib/account';
+import { saveHistory, saveUnlocks } from '@shared/lib/account';
 import { makeRoomCode, uid } from '@shared/lib/rng';
 import { BOT_INFO, Bot } from '@shared/net/bot';
 import { HostController, newRoom } from '@shared/net/host';
 import { persistRoom, recordGame } from '@shared/net/persist';
+import { recordGame as recordProgress, unlockName } from '@shared/lib/unlocks';
 import { gameMs, type Intent, type Msg, type PlayerInfo, type RoomState, type Transport } from '@shared/net/protocol';
 import { MemoryHub, SupabaseTransport, supabaseConfigured } from '@shared/net/transports';
+import { track } from '@/lib/analytics';
+import { notify } from '@/lib/notify';
 import { duckMusic, sfx } from '@/lib/sound';
 import { useProfile, useToast } from './app';
 
@@ -113,6 +116,7 @@ export const useRoom = create<RoomStore>((set, get) => ({
       if (hub) { bot = new Bot(hub.ends[1], BOT_INFO()); await bot.connect(code); }
       if (mode === 'supabase' && !fixedCode) void persistRoom(code, me); // 웹과 같은 서버 기록(log_room)
       set({ busy: false });
+      track('room_create', { mode, game: game ?? '' });
       return true;
     } catch (e) {
       teardown();
@@ -175,6 +179,7 @@ export const useRoom = create<RoomStore>((set, get) => ({
         if (!r2.players.some((p) => p.id === me.id)) throw new Error(r2.phase === 'playing' ? '지금 게임이 진행 중이라 들어갈 수 없어요' : '방이 가득 찼어요');
       }
       set({ busy: false });
+      track('room_join', { mode: 'supabase' });
       return true;
     } catch (e) {
       teardown();
@@ -186,6 +191,7 @@ export const useRoom = create<RoomStore>((set, get) => ({
   // 랜덤 매칭 성공 → 방장은 방 생성, 참가자는 입장 (둘 다 자동 준비) — 웹 enterMatch 와 동일
   async enterMatch(r) {
     matchAuto = true;
+    track('match_success', { game: r.game, role: r.isHost ? 'host' : 'guest' });
     let ok: boolean;
     if (r.isHost) ok = await get().createRoom('supabase', r.game, r.code);
     else {
@@ -200,6 +206,8 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
   intent(i) {
     const { me, isHost } = get(); if (!me) return;
+    if (i.type === 'select') track('game_select', { game: i.game });
+    if (i.type === 'rematch') track('rematch_request', { game: get().room?.result?.game ?? '' });
     const s = ++seq;
     if (isHost) host?.local(i, s);
     else transport?.send({ t: 'intent', from: me.id, seq: s, i });
@@ -221,6 +229,7 @@ export const useRoom = create<RoomStore>((set, get) => ({
     matchAuto = false;
     roomGen++;
     const { room, me, isHost } = get();
+    if (room) track('room_leave', { phase: room.phase, game: room.session?.game ?? room.game ?? '' });
     if (room && transport && me) {
       if (isHost) host?.local({ type: 'leave' }, ++seq);
       else transport.send({ t: 'intent', from: me.id, seq: ++seq, i: { type: 'leave' } });
@@ -253,15 +262,17 @@ function onRoom(s: RoomState) {
     const n = useProfile.getState().settings;
     const opp = s.players.find((p) => p.id !== me.id);
     const prevOpp = prev.players.find((p) => p.id !== me.id);
-    if (opp && !prevOpp && n.notifyJoin) { toast(`${opp.nickname}님이 들어왔어요!`); sfx.pop(); }
-    if (!opp && prevOpp && n.notifyJoin) toast(`${prevOpp.nickname}님이 나갔어요`);
-    if (opp && prevOpp?.ready === false && opp.ready && s.phase === 'lobby' && n.notifyReady) toast(`${opp.nickname}님 준비 완료!`);
-    if (opp && s.rematch && s.rematch.from === opp.id && prev.rematch?.at !== s.rematch.at && n.notifyRematch) { toast(`${opp.nickname}님이 한 판 더 하재요!`); sfx.pop(); }
+    if (opp && !prevOpp && n.notifyJoin) { notify(`${opp.nickname}님이 들어왔어요!`); sfx.pop(); }
+    if (!opp && prevOpp && n.notifyJoin) notify(`${prevOpp.nickname}님이 나갔어요`);
+    if (opp && prevOpp?.ready === false && opp.ready && s.phase === 'lobby' && n.notifyReady) notify(`${opp.nickname}님 준비 완료!`);
+    if (opp && s.rematch && s.rematch.from === opp.id && prev.rematch?.at !== s.rematch.at && n.notifyRematch) { notify(`${opp.nickname}님이 한 판 더 하재요!`); sfx.pop(); }
   }
 
   // 결과: 기록 저장 + 소리 + 서버 랭킹 반영
+  if (s.phase === 'playing' && prev?.phase !== 'playing' && s.session) track('game_start', { game: s.session.game, mode: st.mode ?? '' });
   if (s.phase === 'result' && s.result && prev?.phase !== 'result') {
     const r = s.result;
+    track('game_end', { game: r.game, mode: st.mode ?? '', outcome: r.winnerId === null ? 'draw' : r.winnerId === me.id ? 'win' : 'lose', end_reason: r.endReason, duration_sec: Math.round(r.durationMs / 1000), score: r.scores[me.id] ?? 0 });
     const opp = s.players.find((p) => p.id !== me.id) ?? prev?.players.find((p) => p.id !== me.id);
     const oppId = Object.keys(r.scores).find((k) => k !== me.id) ?? '';
     const item = {
@@ -275,6 +286,12 @@ function onRoom(s: RoomState) {
     if (r.winnerId === me.id) sfx.win(); else if (r.winnerId) sfx.lose(); else sfx.draw();
     // 온라인 판만 명예의 전당에 반영 (봇 연습·어린이 모드 제외) — 서버가 판마다 1번만 반영
     if (st.mode === 'supabase' && prof.kid !== true) void recordGame(prof.deviceId, me.nickname, me.avatar, r.winnerId === me.id, r.game, r.sessionId);
+    // 한정판 아바타 해금 체크 (웹 store 와 동일)
+    const fresh = recordProgress(r.game, item.outcome);
+    if (fresh.length) {
+      setTimeout(() => useToast.getState().show(`🎉 ${fresh.map(unlockName).join(', ')} 해금! 프로필에서 바꿀 수 있어요`), 1200);
+      void saveUnlocks();
+    }
   }
 }
 

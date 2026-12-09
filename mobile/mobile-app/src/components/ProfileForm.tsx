@@ -1,10 +1,10 @@
 // 웹 screens/Onboarding.tsx 의 ProfileForm 을 RN으로 옮김
 // 닉네임 검사(filterNickInput·hasBadWord)와 아바타·해금 조건 데이터는 웹 코드를 그대로 사용
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { AVATARS, LIMITED_AVATARS, type AvatarId } from '@shared/components/Avatar';
-import { UNLOCKS } from '@shared/lib/unlocks';
+import { loadProgress, UNLOCKS } from '@shared/lib/unlocks';
 import { filterNickInput, hasBadWord } from '@shared/net/validate';
 import { IMG } from '@/design/assets';
 import { C, F, R } from '@/design/theme';
@@ -26,13 +26,18 @@ export function ProfileForm({ submitLabel, onDone }: { submitLabel: string; onDo
   const trimmed = name.trim();
   const bad = hasBadWord(trimmed);
   const valid = trimmed.length >= 1 && !bad;
-  // 해금 진행도는 게임 기록 연결 후 반영 (지금은 모두 잠김)
-  const unlocked: string[] = [];
+  // 한정판 해금 진행도 (웹 lib/unlocks 그대로 — localStorage polyfill 위에서 동작)
+  const progress = useMemo(() => loadProgress(), []);
+  const unlocked: string[] = progress.unlocked;
+  // 6칸 격자: 실제 너비로 칸 크기 계산 (퍼센트+scale로 하면 선택 테두리가 잘림)
+  const [gw, setGw] = useState(0);
+  const GAP = 8;
+  const size = gw ? Math.floor((gw - GAP * 5) / 6) : 0;
+  const img = Math.min(46, size - 10);
 
   const cell = (selected: boolean) => ({
-    flexBasis: '14%' as const, flexGrow: 1, aspectRatio: 1, borderRadius: R['2xl'], alignItems: 'center' as const, justifyContent: 'center' as const,
-    backgroundColor: selected ? C.white : 'rgba(255,255,255,.6)', borderWidth: selected ? 3 : 0, borderColor: C.lav400,
-    transform: [{ scale: selected ? 1.05 : 1 }],
+    width: size, height: size, borderRadius: R['2xl'], alignItems: 'center' as const, justifyContent: 'center' as const,
+    backgroundColor: selected ? C.white : 'rgba(255,255,255,.6)', borderWidth: 3, borderColor: selected ? C.lav400 : 'transparent',
   });
 
   return (
@@ -52,10 +57,10 @@ export function ProfileForm({ submitLabel, onDone }: { submitLabel: string; onDo
       </View>
       <View>
         <T w="bold" style={{ fontSize: 14, color: C.inkSoft, marginBottom: 8 }}>아바타</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {AVATARS.map((a) => (
+        <View onLayout={(e) => setGw(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
+          {size > 0 && AVATARS.map((a) => (
             <Pressable key={a.id} onPress={() => setAvatar(a.id)} accessibilityLabel={a.name} style={cell(avatar === a.id)}>
-              <Avatar id={a.id} size={46} />
+              <Avatar id={a.id} size={img} />
             </Pressable>
           ))}
         </View>
@@ -65,20 +70,37 @@ export function ProfileForm({ submitLabel, onDone }: { submitLabel: string; onDo
             <T w="heavy" style={{ fontSize: 11 }}>LIMITED</T>
           </View>
         </View>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-          {LIMITED_AVATARS.map((a) => {
+        <View style={{ flexDirection: 'row', gap: GAP, marginTop: 8 }}>
+          {size > 0 && LIMITED_AVATARS.map((a) => {
             const u = UNLOCKS.find((x) => x.id === a.id)!;
             const open = unlocked.includes(a.id);
+            const [cur, need] = u.step(progress);
             return (
-              <Pressable key={a.id} onPress={() => (open ? setAvatar(a.id) : showToast(`${a.name}: ${u.how}하면 열려요`))}
-                style={[cell(avatar === a.id), { flexGrow: 0, width: 52 }]}>
-                <Image source={LIMITED_IMG[a.id]} style={{ width: 46, height: 46, borderRadius: 23, opacity: open ? 1 : 0.6 }} />
+              <Pressable key={a.id} accessibilityLabel={open ? a.name : `${a.name} (잠김, ${u.how})`}
+                onPress={() => (open ? setAvatar(a.id) : showToast(`${a.name}: ${u.how}하면 열려요 (지금 ${cur}/${need})`))}
+                style={cell(avatar === a.id)}>
+                <Image source={LIMITED_IMG[a.id]} style={{ width: img, height: img, borderRadius: img / 2, opacity: open ? 1 : 0.6 }} />
                 {!open && (
-                  <View style={{ position: 'absolute', bottom: -2, right: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(59,53,65,.8)', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.white }}>
+                  <View style={{ position: 'absolute', bottom: -4, right: -4, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(59,53,65,.8)', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.white }}>
                     <IcLock />
                   </View>
                 )}
               </Pressable>
+            );
+          })}
+        </View>
+        <View style={{ marginTop: 10, gap: 6 }}>
+          {UNLOCKS.map((u) => {
+            const [cur, need] = u.step(progress);
+            const open = unlocked.includes(u.id);
+            return (
+              <View key={u.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <T w="bold" style={{ width: 68, fontSize: 12.5 }}>{u.name}</T>
+                <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: C.lav100, overflow: 'hidden' }}>
+                  <View style={{ width: `${(cur / need) * 100}%`, height: '100%', borderRadius: 4, backgroundColor: open ? '#40C057' : C.lav400 }} />
+                </View>
+                <T w="bold" style={{ fontSize: 12.5, color: open ? '#2F9E44' : C.inkMute }}>{open ? '해금 완료' : `${u.how} ${cur}/${need}`}</T>
+              </View>
             );
           })}
         </View>

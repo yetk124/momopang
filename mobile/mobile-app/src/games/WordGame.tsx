@@ -40,7 +40,7 @@ export function WordGame({ state, t, meId }: GameProps<WordState>) {
 
   return (
     <View style={{ flex: 1, gap: 8 }}>
-      <ScrollView ref={list} style={{ flex: 1, borderRadius: R['3xl'], backgroundColor: 'rgba(255,255,255,.6)' }} contentContainerStyle={{ padding: 12, gap: 8 }}>
+      <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} ref={list} style={{ flex: 1, borderRadius: R['3xl'], backgroundColor: 'rgba(255,255,255,.6)' }} contentContainerStyle={{ padding: 12, gap: 8 }}>
         {state.chain.map((c, i) => c.start ? (
           <View key={i} style={{ alignSelf: 'center', marginVertical: 4, borderRadius: 999, backgroundColor: C.butter100, paddingHorizontal: 12, paddingVertical: 4 }}>
             <T w="bold" style={{ fontSize: 13, color: C.inkSoft }}>{`${i === 0 ? '시작 단어' : '새 출발'} · `}<T w="heavy">{c.word}</T></T>

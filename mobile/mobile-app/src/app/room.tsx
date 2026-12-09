@@ -1,4 +1,5 @@
 // 게임 방 — 웹 screens/Room.tsx 의 대기실 · 카운트다운 · 게임 · 결과 흐름을 RN으로 옮김
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
@@ -9,7 +10,8 @@ import { ENGINES, GAMES, META } from '@shared/games/registry';
 import type { GameId } from '@shared/games/types';
 import type { PlayerSlot, RoomState } from '@shared/net/protocol';
 import { Avatar } from '@/components/Avatar';
-import { GameIcon, IcClock, IcClose } from '@/components/Icons';
+import { GameIcon, IcClock, IcClose, IcCopy, IcLink } from '@/components/Icons';
+import { SafetyActions } from '@/components/SafetyActions';
 import { Button, ConfirmSheet, Pill, T, Toast, TopBar, useNow } from '@/components/ui';
 import { IMG } from '@/design/assets';
 import { C, R, SHADOW } from '@/design/theme';
@@ -29,8 +31,10 @@ import { SpotGame } from '@/games/SpotGame';
 import { SuikaGame } from '@/games/SuikaGame';
 import { WordGame } from '@/games/WordGame';
 import { balanceMatch } from '@shared/games/balance/engine';
+import { shareRoomToKakao } from '@/lib/kakaoShare';
+import { askNotifyPermission } from '@/lib/notify';
 import { sfx } from '@/lib/sound';
-import { useToast } from '@/store/app';
+import { useProfile, useToast } from '@/store/app';
 import { MOBILE_GAMES, gameView, useRoom } from '@/store/room';
 
 /** 게임 id → 모바일 화면 (웹 Room.tsx GAME_VIEWS 와 같은 구성) */
@@ -83,7 +87,13 @@ function Lobby({ room }: { room: RoomState }) {
   const isHost = useRoom((s) => s.isHost);
   const g = room.game ? META[room.game] : null;
   // 초대: 방 코드 + 웹 초대 링크 (웹 친구는 링크로, 앱 친구는 코드로 입장)
-  const invite = () => { void Share.share({ message: `모모팡에서 같이 놀자! 🎮\n방 코드: ${room.code}\nhttps://momopang.vercel.app/join?code=${room.code}` }); };
+  const invite = () => { void Share.share({ message: `모모팡에서 같이 게임하자! 방 코드 ${room.code}\nhttps://momopang.vercel.app/join?code=${room.code}` }); };
+  const kid = useProfile((s) => s.kid === true);
+  const kakaoInvite = () => { void shareRoomToKakao({ code: room.code, nickname: me?.nickname ?? '친구', game: room.game }); };
+  const copyCode = () => { void Clipboard.setStringAsync(room.code).then(() => showToast('복사했어요!')); };
+  const sq = { width: 40, height: 40, borderRadius: 12, alignItems: 'center' as const, justifyContent: 'center' as const };
+  // 친구 입장·준비 알림을 통화 앱 위에서도 받을 수 있게 (온라인 방에서 1번만 물어봄)
+  useEffect(() => { if (mode === 'supabase') void askNotifyPermission(); }, [mode]);
   const canReady = !!g && !!opp && opp.connected;
   const status = !opp ? '친구를 기다리는 중…' : !g ? '어떤 게임을 할까요?' : opp.ready && me?.ready ? '곧 시작해요!' : opp.ready ? `${opp.nickname}님은 준비 완료!` : '상대방이 준비 중이에요';
   const pick = (id: GameId) => {
@@ -96,19 +106,30 @@ function Lobby({ room }: { room: RoomState }) {
   return (
     <View style={{ flex: 1 }}>
       <TopBar title="게임 방" onBack={() => setLeaving(true)} right={<Pill bg="rgba(255,255,255,.8)" color={C.inkSoft}>{mode === 'bot' ? '봇 연습' : room.code}</Pill>} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 12 }}>
+      <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 4 }}>
           <PlayerBubble p={me} label="나" />
           <Heart />
           {opp ? <PlayerBubble p={opp} /> : <View style={{ width: 96 }} />}
         </View>
         <View style={{ alignItems: 'center' }}><Pill>{status}</Pill></View>
-        {!opp && mode === 'supabase' && (
-          <View style={[{ borderRadius: R['3xl'], backgroundColor: C.white, padding: 16, alignItems: 'center' }, SHADOW.soft]}>
-            <T w="bold" style={{ fontSize: 13, color: C.inkSoft }}>친구에게 코드를 알려주세요</T>
-            <T w="heavy" selectable style={{ fontSize: 34, letterSpacing: 6, marginVertical: 4, color: C.lav600 }}>{room.code}</T>
-            <T style={{ fontSize: 12, color: C.inkMute, marginBottom: 10 }}>웹(momopang.vercel.app)·앱 어디서든 같은 코드로 들어올 수 있어요</T>
-            <Button style={{ alignSelf: 'stretch' }} onPress={invite}>초대 보내기</Button>
+        {/* 방 코드 · 복사 · 카톡 · 초대 — 웹 대기실과 같은 한 줄 카드 */}
+        {mode === 'supabase' && (
+          <View style={[{ borderRadius: R['2xl'], backgroundColor: C.white, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }, SHADOW.soft]}>
+            <T w="bold" style={{ fontSize: 12, color: C.inkMute }}>방 코드</T>
+            <T w="heavy" selectable numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, fontSize: 22, letterSpacing: 3.5 }}>{room.code}</T>
+            <Pressable onPress={copyCode} accessibilityLabel="방 코드 복사" style={({ pressed }) => [sq, { backgroundColor: C.lav50 }, pressed && { transform: [{ scale: 0.95 }] }]}>
+              <IcCopy size={20} color={C.lav600} />
+            </Pressable>
+            {!kid && !opp && (
+              <Pressable onPress={kakaoInvite} accessibilityLabel="카카오톡으로 초대" style={({ pressed }) => [sq, { backgroundColor: '#FEE500' }, pressed && { transform: [{ scale: 0.95 }] }]}>
+                <Svg width={20} height={20} viewBox="0 0 24 24"><Path fill="#3A1D1D" d="M12 3.5C6.75 3.5 2.5 6.86 2.5 11c0 2.66 1.76 5 4.4 6.33l-.9 3.3c-.08.3.26.54.52.37l3.92-2.6c.51.07 1.03.1 1.56.1 5.25 0 9.5-3.36 9.5-7.5S17.25 3.5 12 3.5z" /></Svg>
+              </Pressable>
+            )}
+            <Pressable onPress={invite} accessibilityLabel="초대 링크 보내기" style={({ pressed }) => [{ height: 40, paddingHorizontal: 12, borderRadius: 12, backgroundColor: C.lav400, flexDirection: 'row', alignItems: 'center', gap: 4 }, pressed && { transform: [{ scale: 0.95 }] }]}>
+              <IcLink size={16} color={C.white} />
+              <T w="bold" style={{ fontSize: 14, color: C.white }}>초대</T>
+            </Pressable>
           </View>
         )}
 
@@ -238,7 +259,11 @@ function GameScreen({ room }: { room: RoomState }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
         <ScoreSide p={me} score={scores[meId] ?? 0} />
         <T w="round" style={{ fontSize: 18, color: C.inkMute }}>VS</T>
-        {opp && <ScoreSide p={opp} score={scores[opp.id] ?? 0} right />}
+        {opp && (
+          <SafetyActions variant="wrap" style={{ flex: 1 }} oppName={opp.nickname} game={view.game} room={room.code}>
+            <ScoreSide p={opp} score={scores[opp.id] ?? 0} right />
+          </SafetyActions>
+        )}
       </View>
       <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: 16 }}>
         <View_ key={room.session?.id} state={view.state} t={view.t} meId={meId} oppId={opp?.id ?? ''} />
@@ -267,6 +292,9 @@ function Result({ room }: { room: RoomState }) {
   const leaveRoom = useRoom((s) => s.leaveRoom);
   const r = room.result!;
   const meta = META[r.game];
+  // 상대가 나가도 신고할 수 있게 마지막 이름 기억 (웹과 동일)
+  const lastOppName = useRef(opp?.nickname ?? '상대');
+  if (opp) lastOppName.current = opp.nickname;
   const oppId = opp?.id ?? Object.keys(r.scores).find((k) => k !== meId) ?? '';
   const win = r.winnerId === meId, draw = r.winnerId === null;
   // 밸런스 게임은 승패 대신 궁합 % (웹과 동일)
@@ -282,7 +310,7 @@ function Result({ room }: { room: RoomState }) {
   const trophy = win ? IMG.trophy_crown : draw ? IMG.trophy_moon : IMG.trophy_bear;
 
   return (
-    <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 24 }}>
+    <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 24 }}>
       <View style={{ alignItems: 'center' }}>
         {isBalance ? <T style={{ fontSize: 72, lineHeight: 84 }}>{pct >= 80 ? '💞' : pct >= 50 ? '💗' : '🔥'}</T> : <Image source={trophy} style={{ width: 96, height: 96 }} contentFit="contain" />}
         <T w="bold" style={{ fontSize: 14, color: C.inkSoft, marginTop: 8 }}>{`${meta.name} 종료`}</T>
@@ -331,6 +359,7 @@ function Result({ room }: { room: RoomState }) {
           <Button variant="secondary" style={{ flex: 1 }} onPress={() => intent({ type: 'toLobby' })}>다른 게임</Button>
           <Button variant="secondary" style={{ flex: 1 }} onPress={() => leaveRoom()}>홈으로 가기</Button>
         </View>
+        <SafetyActions oppName={opp?.nickname ?? lastOppName.current} game={r.game} room={room.code} />
       </View>
     </ScrollView>
   );

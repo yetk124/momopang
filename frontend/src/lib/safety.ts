@@ -33,13 +33,16 @@ export function getMatchId(): string {
 }
 
 // ── 차단 목록 (구독 가능한 작은 저장소) ──
-let blocks: Blocked[] = (() => {
+const readBlocks = (): Blocked[] => {
   try {
     const v = JSON.parse(ls?.getItem(BLOCK_KEY) ?? '[]')
     return Array.isArray(v) ? v.filter((b) => isMid(b?.mid)).map((b) => ({ mid: b.mid, name: String(b.name ?? '').slice(0, 10), at: Number(b.at) || 0 })) : []
   } catch { return [] }
-})()
+}
+let blocks: Blocked[] = readBlocks()
 const subs = new Set<() => void>()
+/** 저장소를 나중에 불러오는 환경(React Native 앱)에서 다시 읽기 */
+export function reloadBlocks() { blocks = readBlocks(); subs.forEach((f) => f()) }
 const save = (next: Blocked[]) => {
   blocks = next
   try { ls?.setItem(BLOCK_KEY, JSON.stringify(next)) } catch { /* noop */ }

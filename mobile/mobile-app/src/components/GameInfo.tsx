@@ -71,7 +71,7 @@ export function GameGuide({ g, onDone }: { g: GameMeta; onDone: () => void }) {
       </View>
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {w > 0 && (
-          <ScrollView
+          <ScrollView showsVerticalScrollIndicator={false}
             ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / w))}
           >
