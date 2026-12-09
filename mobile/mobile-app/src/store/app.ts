@@ -77,3 +77,8 @@ export function useHydrated() {
   useEffect(() => useProfile.persist.onFinishHydration(() => setDone(true)), []);
   return done;
 }
+
+/** 초대 링크로 들어왔는데 프로필이 없을 때: 온보딩 끝나고 홈에서 이어서 입장할 방 코드 (저장 안 함) */
+let pendingJoin: string | null = null;
+export const setPendingJoin = (code: string | null) => { pendingJoin = code; };
+export const takePendingJoin = () => { const c = pendingJoin; pendingJoin = null; return c; };

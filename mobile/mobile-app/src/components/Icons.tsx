@@ -22,6 +22,8 @@ export const IcBot = line('M12 3v3M6 8h12a2 2 0 012 2v7a2 2 0 01-2 2H6a2 2 0 01-
 export const IcHome = line('M4 11l8-7 8 7v9h-5v-6H9v6H4z');
 export const IcTrophy = line('M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 20h8');
 export const IcGear = line('M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .2-1.3-1.3L17 5l-3-1-1 2h-2L10 4 7 5l.3 1.9L6 8.2 4 8l-1 3 2 1v0l-2 1 1 3 2-.2 1.3 1.3L7 19l3 1 1-2h2l1 2 3-1-.3-1.9 1.3-1.3 2 .2 1-3z');
+export const IcCopy = line('M9 9h10v10H9zM5 15V5h10');
+export const IcLink = line('M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1');
 export const IcClock = line('M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2');
 
 export function IcDice({ size = 20, color = C.ink }: P) {

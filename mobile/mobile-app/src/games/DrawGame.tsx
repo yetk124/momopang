@@ -1,5 +1,6 @@
 // 그림 맞히기 — 웹 games/draw/DrawGame.tsx 를 RN으로 옮김
 // 웹 canvas 대신 react-native-svg 경로로 그림. 획은 eph('stroke')로 실시간 전송 (웹과 같은 형식이라 웹↔앱 호환)
+// 페인트통(채우기)은 lib/floodFill 에서 격자로 계산해 사각형 경로로 그림
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Pressable, TextInput, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -7,13 +8,17 @@ import { ROUNDS, ROUND_MS, chosung, type DrawState } from '@shared/games/draw/en
 import { cleanStroke, filterGuessInput } from '@shared/net/validate';
 import { PopIn, T } from '@/components/ui';
 import { C, F, R, SHADOW } from '@/design/theme';
+import { computeFill, maskPath } from '@/lib/floodFill';
 import { sfx } from '@/lib/sound';
 import { onEph, useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
 const COLORS = ['#3B3541', '#F2554A', '#FFCF4D', '#6CBF5B', '#5F8EF2', '#A897F5'];
 const SIZES = [3, 6, 12];
-interface Stroke { sid: string; color: string; size: number; pts: number[]; fill?: boolean }
+interface Stroke { sid: string; color: string; size: number; pts: number[]; fill?: boolean; mask?: Uint8Array | null; cache?: { W: number; d: string } }
+type Tool = 'pen' | 'eraser' | 'fill';
+/** 채우기 경로는 화면 크기별로 한 번만 만듦 */
+const fillPath = (s: Stroke, W: number) => { if (!s.mask) return ''; if (s.cache?.W !== W) s.cache = { W, d: maskPath(s.mask, W) }; return s.cache.d; };
 
 /** 0~1 좌표 → SVG 경로 */
 const toPath = (pts: number[], W: number) => {
@@ -35,14 +40,15 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
   const bump = () => setVer((v) => v + 1);
   const [color, setColor] = useState(COLORS[0]);
   const [size, setSize] = useState(1);
-  const [eraser, setEraser] = useState(false);
+  const [tool, setTool] = useState<Tool>('pen');
+  const eraser = tool === 'eraser';
   const [guess, setGuess] = useState('');
   const [W, setW] = useState(0);
   const pad = useRef<ComponentRef<typeof View>>(null);
 
   // 그리기 중 필요한 값 (PanResponder 콜백용)
-  const live = useRef({ round: state.round, drawing, phase: state.phase, color, size, eraser, W: 0, origin: { x: 0, y: 0 }, cur: null as { s: Stroke; sent: number } | null, timer: null as ReturnType<typeof setInterval> | null });
-  useEffect(() => { Object.assign(live.current, { round: state.round, drawing, phase: state.phase, color, size, eraser, W }); });
+  const live = useRef({ round: state.round, drawing, phase: state.phase, color, size, tool, W: 0, origin: { x: 0, y: 0 }, cur: null as { s: Stroke; sent: number } | null, timer: null as ReturnType<typeof setInterval> | null });
+  useEffect(() => { Object.assign(live.current, { round: state.round, drawing, phase: state.phase, color, size, tool, W }); });
 
   // 라운드 변경/전체 지우기
   useEffect(() => { strokes.current.clear(); bump(); }, [state.round, state.clearSeq]);
@@ -52,7 +58,12 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
     if (k === 'clear' && typeof d === 'object' && d !== null && 'round' in d && (d as { round: number }).round === live.current.round) { strokes.current.clear(); bump(); return; }
     if (k !== 'stroke') return;
     const st = cleanStroke(d);
-    if (!st || st.round !== live.current.round || st.fill) return; // 페인트통(채우기)은 앱에서 아직 미지원
+    if (!st || st.round !== live.current.round) return;
+    if (st.fill) { // 상대(웹·앱)의 페인트통: 지금까지 그림 기준으로 영역 계산
+      if (strokes.current.has(st.sid) || strokes.current.size >= 400) return;
+      const mask = computeFill([...strokes.current.values()], st.pts[0], st.pts[1], st.color);
+      strokes.current.set(st.sid, { sid: st.sid, color: st.color, size: 1, pts: st.pts.slice(0, 2), fill: true, mask }); bump(); return;
+    }
     const s = strokes.current.get(st.sid);
     if (s) { if (s.pts.length < 6000) s.pts.push(...st.pts); }
     else if (strokes.current.size < 400) strokes.current.set(st.sid, { sid: st.sid, color: st.color, size: st.size, pts: [...st.pts] });
@@ -79,7 +90,16 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
       const { pageX, pageY } = e.nativeEvent;
       pad.current?.measureInWindow((x: number, y: number) => {
         const L = live.current; L.origin = { x, y };
-        const s: Stroke = { sid: `${meId}-${Date.now()}`, color: L.eraser ? '#FFFFFF' : L.color, size: L.eraser ? 26 : SIZES[L.size], pts: pos(pageX, pageY) };
+        if (L.tool === 'fill') {
+          const pts = pos(pageX, pageY);
+          const f: Stroke = { sid: `${meId}-${Date.now()}`, color: L.color, size: 1, pts, fill: true, mask: computeFill([...strokes.current.values()], pts[0], pts[1], L.color) };
+          if (!f.mask) return;
+          strokes.current.set(f.sid, f); bump(); sfx.pop();
+          eph('stroke', { round: L.round, sid: f.sid, color: f.color, size: 1, pts, fill: true, done: true });
+          return;
+        }
+        const er = L.tool === 'eraser';
+        const s: Stroke = { sid: `${meId}-${Date.now()}`, color: er ? '#FFFFFF' : L.color, size: er ? 26 : SIZES[L.size], pts: pos(pageX, pageY) };
         strokes.current.set(s.sid, s); L.cur = { s, sent: 0 }; bump();
         L.timer = setInterval(() => flushRef.current(), 60);
       });
@@ -117,8 +137,9 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
           <View ref={pad} {...pan.panHandlers} style={[{ width: W, height: W, borderRadius: R['3xl'], backgroundColor: C.white, overflow: 'hidden' }, SHADOW.card]}>
             <Svg width={W} height={W} pointerEvents="none">
               <Rect x={0} y={0} width={W} height={W} fill="#fff" />
-              {[...strokes.current.values()].map((s) => (
-                <Path key={s.sid} d={toPath(s.pts, W)} stroke={s.color} strokeWidth={(s.size * W) / 320} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              {[...strokes.current.values()].map((s) => (s.fill
+                ? <Path key={s.sid} d={fillPath(s, W)} fill={s.color} />
+                : <Path key={s.sid} d={toPath(s.pts, W)} stroke={s.color} strokeWidth={(s.size * W) / 320} strokeLinecap="round" strokeLinejoin="round" fill="none" />
               ))}
             </Svg>
             {state.phase === 'reveal' && (
@@ -137,19 +158,24 @@ export function DrawGame({ state, t, meId }: GameProps<DrawState>) {
         <View style={[{ borderRadius: R['3xl'], backgroundColor: 'rgba(255,255,255,.8)', padding: 8, gap: 6 }, SHADOW.soft]}>
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
             {COLORS.map((c) => (
-              <Pressable key={c} accessibilityLabel={`색 ${c}`} onPress={() => { setColor(c); setEraser(false); }}
+              <Pressable key={c} accessibilityLabel={`색 ${c}`} onPress={() => { setColor(c); if (eraser) setTool('pen'); }}
                 style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c, borderWidth: !eraser && color === c ? 3 : 0, borderColor: C.lav400, transform: [{ scale: !eraser && color === c ? 1.1 : 1 }] }} />
             ))}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
             {SIZES.map((sz, i) => (
-              <Pressable key={sz} accessibilityLabel={`굵기 ${i + 1}`} onPress={() => { setSize(i); setEraser(false); }}
-                style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: size === i && !eraser ? C.lav100 : 'transparent' }}>
+              <Pressable key={sz} accessibilityLabel={`굵기 ${i + 1}`} onPress={() => { setSize(i); setTool('pen'); }}
+                style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: size === i && tool === 'pen' ? C.lav100 : 'transparent' }}>
                 <View style={{ width: sz + 3, height: sz + 3, borderRadius: 999, backgroundColor: C.ink }} />
               </Pressable>
             ))}
             <View style={{ width: 1, height: 24, backgroundColor: C.lav100, marginHorizontal: 4 }} />
-            <Pressable accessibilityLabel="지우개" onPress={() => setEraser(!eraser)} style={{ height: 32, paddingHorizontal: 10, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: eraser ? C.lav100 : 'transparent' }}>
+            <Pressable accessibilityLabel="채우기" onPress={() => setTool(tool === 'fill' ? 'pen' : 'fill')} style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: tool === 'fill' ? C.lav100 : 'transparent' }}>
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={tool === 'fill' ? C.lav600 : C.inkSoft} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M5 11l7-7 7 7-7 7z" /><Path d="M5 11h14" /><Path d="M20 15s2 2.4 2 3.6a2 2 0 01-4 0c0-1.2 2-3.6 2-3.6z" fill={tool === 'fill' ? C.lav600 : C.inkSoft} />
+              </Svg>
+            </Pressable>
+            <Pressable accessibilityLabel="지우개" onPress={() => setTool(eraser ? 'pen' : 'eraser')} style={{ height: 32, paddingHorizontal: 10, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: eraser ? C.lav100 : 'transparent' }}>
               <T w="bold" style={{ fontSize: 13, color: eraser ? C.lav600 : C.inkSoft }}>지우개</T>
             </Pressable>
             <Pressable accessibilityLabel="전체 지우기" onPress={() => { strokes.current.clear(); bump(); eph('clear', { round: state.round }); act({ type: 'clear' }); }} style={{ height: 32, paddingHorizontal: 10, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}>

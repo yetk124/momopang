@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { toAvatarId } from '@shared/components/Avatar';
 import { currentKakao, signOut } from '@shared/lib/auth';
-import { checkLoginOnBoot, fetchHistory, isKakao, onKakaoLogin, saveMyProfile } from '@shared/lib/account';
+import { checkLoginOnBoot, deleteAccount, fetchHistory, isKakao, onKakaoLogin, saveMyProfile } from '@shared/lib/account';
 import { setLoginType } from '@shared/lib/storage';
 import { getSupabase, supabaseConfigured } from '@shared/net/transports';
 import { useProfile } from '@/store/app';
@@ -66,6 +66,12 @@ export async function bootKakao() {
 }
 
 export async function kakaoSignOut() { await signOut(); setLoginType('guest'); }
+
+/** 회원 탈퇴: 서버 계정·프로필·기록·랭킹 삭제(웹 deleteAccount 그대로) + 앱 저장 데이터 초기화 → 온보딩 */
+export async function kakaoDeleteAccount() {
+  await deleteAccount();
+  useProfile.getState().reset();
+}
 export { currentKakao, isKakao };
 
 /** 프로필 바꾸면 카카오 계정에도 저장 */

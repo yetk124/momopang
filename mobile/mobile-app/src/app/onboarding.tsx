@@ -43,7 +43,7 @@ export default function Onboarding() {
   if (step === 'profile') return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.lav50 }}>
       <TopBar onBack={() => setStep('welcome')} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <T w="round" style={{ fontSize: 30, lineHeight: 38 }}>{'반가워요!\n어떻게 불러드릴까요?'}</T>
         <T style={{ marginTop: 8, fontSize: 15, color: C.inkSoft }}>친구에게 보일 이름과 캐릭터를 골라주세요. 언제든 바꿀 수 있어요.</T>
         <View style={{ marginTop: 24 }}>

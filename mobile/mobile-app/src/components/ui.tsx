@@ -8,6 +8,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMG } from '@/design/assets';
 import { C, F, R, SHADOW } from '@/design/theme';
+import { track } from '@/lib/analytics';
 import { sfx } from '@/lib/sound';
 import { useToast } from '@/store/app';
 import { IcBack } from './Icons';
@@ -33,7 +34,7 @@ export function Button({ variant = 'primary', onPress, disabled, children, style
   const off = disabled && variant === 'primary';
   return (
     <Pressable
-      onPress={onPress ? () => { sfx.tap(); onPress(); } : undefined} disabled={disabled}
+      onPress={onPress ? () => { sfx.tap(); if (typeof children === 'string') track('ui_click', { label: children.slice(0, 40) }); onPress(); } : undefined} disabled={disabled}
       style={({ pressed }) => [{
         minHeight: 52, borderRadius: R['2xl'], paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
         backgroundColor: off ? C.lav200 : v.bg, borderWidth: v.border ? 1 : 0, borderColor: v.border,
@@ -90,12 +91,13 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         <Animated.View style={{ position: 'absolute', inset: 0, opacity: backdrop }}>
           <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(59,53,65,.3)' }} accessibilityLabel="닫기" />
         </Animated.View>
-        <Animated.View style={[{ backgroundColor: C.cream, borderTopLeftRadius: R['4xl'], borderTopRightRadius: R['4xl'], paddingHorizontal: 24, paddingBottom: Math.max(32, insets.bottom + 16), maxHeight: '92%', transform: [{ translateY: y }] }, SHADOW.card]}>
-          <View {...pan.panHandlers} style={{ paddingTop: 12, paddingBottom: 12 }}>
+        <Animated.View style={[{ backgroundColor: C.cream, borderTopLeftRadius: R['4xl'], borderTopRightRadius: R['4xl'], maxHeight: '92%', transform: [{ translateY: y }] }, SHADOW.card]}>
+          <View {...pan.panHandlers} style={{ paddingTop: 12, paddingBottom: 12, paddingHorizontal: 24 }}>
             <View style={{ alignSelf: 'center', height: 6, width: 40, borderRadius: 3, backgroundColor: C.lav200 }} />
             {title && <T w="heavy" style={{ fontSize: 20, marginTop: 12 }}>{title}</T>}
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: Math.max(32, insets.bottom + 16) }}>{children}</ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>

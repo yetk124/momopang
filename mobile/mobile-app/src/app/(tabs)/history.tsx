@@ -69,7 +69,7 @@ export default function History() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.lav50 }} edges={['top']}>
       <TopBar title="기록" />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
+      <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
         <Top3 />
         <View>
           <T w="heavy" style={{ fontSize: 16, marginBottom: 8 }}>내 기록</T>

@@ -160,6 +160,8 @@ export const SPOT_IMG = {
 } as const
 
 export const IMG = {
+  'ic_report': require('@shared/assets/icons/report.webp'),
+  'ic_block': require('@shared/assets/icons/user-block.webp'),
   'boom': require('@shared/assets/boom.webp'),
   'bot': require('@shared/assets/bot.webp'),
   'hero': require('@shared/assets/hero.webp'),

@@ -1,7 +1,7 @@
 // 홈 화면 — 웹 screens/Home.tsx 와 같은 구성·디자인
 // 게임 목록·코드 정규화는 웹 코드(@shared)를 그대로 사용, 화면만 RN으로 새로 그림
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ import { ProfileForm } from '@/components/ProfileForm';
 import { Button, Hero, LiveDot, Sheet, T, Toast } from '@/components/ui';
 import { IMG } from '@/design/assets';
 import { C, F, R, SHADOW } from '@/design/theme';
-import { useProfile, useToast } from '@/store/app';
+import { takePendingJoin, useProfile, useToast } from '@/store/app';
 import { useRoom } from '@/store/room';
 
 export default function Home() {
@@ -33,6 +33,8 @@ export default function Home() {
   // 친구와 게임하기: 웹과 같은 Supabase 실시간 방 → 코드를 친구에게 보내면 웹·앱 어디서든 입장
   const startOnline = async () => { if (await useRoom.getState().createRoom('supabase')) router.push('/room'); };
   const join = async () => { if (await useRoom.getState().joinRoom(code)) { setJoinOpen(false); setCode(''); router.push('/room'); } };
+  // 초대 링크로 들어왔다가 온보딩을 먼저 한 경우 → 이어서 입장
+  useEffect(() => { const c = takePendingJoin(); if (c) router.push(`/join?code=${c}` as Href); }, [router]);
   const [matchOpen, setMatchOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -57,7 +59,7 @@ export default function Home() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.lav50 }} edges={['top']}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 32, alignSelf: 'center', width: Math.min(width, 440) }}>
+      <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32, alignSelf: 'center', width: Math.min(width, 440) }}>
         {/* 상단: 프로필 */}
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 20, paddingTop: 16 }}>
           <Pressable onPress={() => setProfileOpen(true)}
