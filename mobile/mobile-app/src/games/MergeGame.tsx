@@ -5,6 +5,7 @@ import { PanResponder, Pressable, View } from 'react-native';
 import { SIZE, slide, type Dir, type MergeState } from '@shared/games/merge/engine';
 import { Fit, PopIn, Shake, T } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -25,7 +26,7 @@ export function MergeGame({ state, meId, oppId }: GameProps<MergeState>) {
     const m = meRef.current;
     if (!m || m.over) return;
     if (!slide(m.board, dir)) { setNudge((x) => x + 1); return; } // 안 움직이는 방향: 살짝 흔들림
-    act({ dir });
+    sfx.tap(); act({ dir });
   };
   const moveRef = useRef(move);
   useEffect(() => { moveRef.current = move; });
@@ -60,7 +61,7 @@ export function MergeGame({ state, meId, oppId }: GameProps<MergeState>) {
         {(w) => {
           const cell = (w - 16) / SIZE;
           return (
-            <Shake k={nudge} style={{ flex: 1 }}>
+            <Shake k={nudge} silent style={{ flex: 1 }}>
               <View {...pan.panHandlers} style={[{ flex: 1, borderRadius: R['3xl'], backgroundColor: '#CDBFEA', padding: 8 }, SHADOW.card]}>
                 {me.board.map((v, i) => {
                   const [bg, fg] = tileColor(v);

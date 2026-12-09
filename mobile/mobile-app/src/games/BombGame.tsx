@@ -8,6 +8,7 @@ import { Avatar } from '@/components/Avatar';
 import { PopIn, Shake, T } from '@/components/ui';
 import { IMG } from '@/design/assets';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -84,7 +85,7 @@ export function BombGame({ state, t, meId, oppId }: GameProps<BombState>) {
             <T w="round" style={{ textAlign: 'center', fontSize: 34, lineHeight: 42, marginVertical: 2 }}>{`${state.task.text} = ?`}</T>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {state.task.opts.map((o) => (
-                <Pressable key={o} disabled={locked} onPress={() => act({ choice: o })}
+                <Pressable key={o} disabled={locked} onPress={() => { sfx.flip(); act({ choice: o }); }}
                   style={({ pressed }) => ({ flex: 1, height: 56, borderRadius: R['2xl'], backgroundColor: C.peach100, alignItems: 'center', justifyContent: 'center', opacity: locked ? 0.4 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] })}>
                   <T w="heavy" style={{ fontSize: 24 }}>{String(o)}</T>
                 </Pressable>

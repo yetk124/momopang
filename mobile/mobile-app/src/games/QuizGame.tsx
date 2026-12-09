@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import type { QuizState } from '@shared/games/quiz/engine';
 import { PopIn, T } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -31,7 +32,7 @@ export function QuizGame({ state, t, meId, oppId }: GameProps<QuizState>) {
           else if (pickedMe && !mine.ok) { bg = '#FFE4E1'; fg = '#C9433A'; }
           else if (pickedMe) bg = C.lav200;
           return (
-            <Pressable key={i} disabled={!ready || reveal || !!mine} onPress={() => act({ choice: i })}
+            <Pressable key={i} disabled={!ready || reveal || !!mine} onPress={() => { sfx.tap(); act({ choice: i }); }}
               style={({ pressed }) => [{ width: '48%', flexGrow: 1, minHeight: 72, borderRadius: R['2xl'], paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: bg, borderWidth: border, borderColor: bc, transform: [{ scale: pressed ? 0.95 : 1 }] }, SHADOW.soft]}>
               <T w="heavy" style={{ fontSize: 18, color: fg, textAlign: 'center' }}>{o}</T>
               {reveal && pickedOpp && <View style={{ position: 'absolute', top: -8, right: -4, backgroundColor: C.peach400, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><T w="heavy" style={{ fontSize: 11, color: C.white }}>상대</T></View>}

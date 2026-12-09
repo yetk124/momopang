@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { LIT_MS, MEM_COLORS, MEM_ROUNDS, STEP_MS, type MemState } from '@shared/games/memory/engine';
 import { Fit, PopIn, T } from '@/components/ui';
 import { C, R } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -48,7 +49,7 @@ export function MemoryGame({ state, t, meId, oppId }: GameProps<MemState>) {
                 const on = lit === i || press === i;
                 return (
                   <Pressable key={i} accessibilityLabel={NAMES[i]} disabled={!canInput}
-                    onPressIn={() => { setPress(i); setTimeout(() => setPress((p) => (p === i ? null : p)), 180); act({ c: i }); }}
+                    onPressIn={() => { setPress(i); setTimeout(() => setPress((p) => (p === i ? null : p)), 180); sfx.pop(); act({ c: i }); }}
                     style={{ width: s, height: s, borderRadius: s / 2, backgroundColor: c, opacity: on ? 1 : state.phase === 'show' ? 0.45 : canInput ? 0.9 : 0.55, transform: [{ scale: on ? 1.06 : 1 }], borderWidth: on ? 6 : 0, borderColor: C.white, shadowColor: c, shadowOpacity: on ? 0.9 : 0.25, shadowRadius: on ? 20 : 8, shadowOffset: { width: 0, height: 6 }, elevation: on ? 10 : 3 }} />
                 );
               })}

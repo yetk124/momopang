@@ -4,6 +4,7 @@ import type { BalanceState } from '@shared/games/balance/engine';
 import { Avatar } from '@/components/Avatar';
 import { Button, PopIn, T } from '@/components/ui';
 import { C, R } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -24,7 +25,7 @@ export function BalanceGame({ state, meId, oppId }: GameProps<BalanceState>) {
     const oppPicked = reveal && theirs === v;
     const tone = v === 0 ? { bg: '#EFEAFF', ring: '#8F7BEA', ink: '#5B47C2' } : { bg: '#FFEDE4', ring: '#FF9B6A', ink: '#C8562A' };
     return (
-      <Pressable disabled={mine !== undefined || reveal} onPress={() => act({ choice: v })}
+      <Pressable disabled={mine !== undefined || reveal} onPress={() => { sfx.tap(); act({ choice: v }); }}
         style={({ pressed }) => ({ flex: 1, minHeight: 0, borderRadius: R['3xl'], paddingHorizontal: 20, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: tone.bg, borderWidth: picked || oppPicked ? 3 : 0, borderColor: tone.ring, opacity: mine !== undefined && !picked && !oppPicked ? 0.45 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
         <T w="round" style={{ fontSize: 22, color: tone.ink }}>{v === 0 ? 'A' : 'B'}</T>
         <T w="heavy" style={{ marginTop: 8, fontSize: 18, lineHeight: 26, textAlign: 'center' }}>{text}</T>

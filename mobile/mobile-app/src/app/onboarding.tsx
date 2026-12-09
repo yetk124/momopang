@@ -10,6 +10,7 @@ import { ProfileForm } from '@/components/ProfileForm';
 import { Button, Hero, T, Toast, TopBar } from '@/components/ui';
 import { IMG } from '@/design/assets';
 import { C, R } from '@/design/theme';
+import { signInWithKakao } from '@/lib/kakao';
 import { useProfile, useToast } from '@/store/app';
 
 /** 웹 animate-pop: 작게 시작해서 톡 튀어나오는 효과 */
@@ -28,6 +29,16 @@ export default function Onboarding() {
   const kid = useProfile((s) => s.kid);
   const setKid = useProfile((s) => s.setKid);
   const showToast = useToast((s) => s.show);
+  const [busy, setBusy] = useState(false);
+  // 카카오 로그인: 계정에 프로필이 있으면 바로 홈, 없으면 프로필 만들기로
+  const kakao = async () => {
+    setBusy(true);
+    try {
+      const r = await signInWithKakao();
+      if (r === 'ok') { if (useProfile.getState().profile) router.replace('/'); else setStep('profile'); }
+    } catch (e) { showToast((e as Error).message); }
+    setBusy(false);
+  };
 
   if (step === 'profile') return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.lav50 }}>
@@ -74,13 +85,13 @@ export default function Onboarding() {
         ) : (
           <View style={{ width: '100%', gap: 10 }}>
             {/* 카카오 로그인: 앱용 OAuth(딥링크) 연결 전까지는 안내만 */}
-            <Pressable onPress={() => showToast('카카오 로그인은 곧 열려요 · 지금은 게스트로 시작해주세요')}
+            <Pressable disabled={busy} onPress={() => void kakao()}
               style={({ pressed }) => ({ minHeight: 54, borderRadius: R['2xl'], backgroundColor: '#FEE500', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
               <Svg width={20} height={20} viewBox="0 0 24 24"><Path fill="#000" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.78 1.86 5.22 4.66 6.6l-.95 3.48c-.08.3.26.54.52.37l4.13-2.73c.54.07 1.08.11 1.64.11 5.52 0 10-3.48 10-7.83S17.52 3 12 3z" /></Svg>
-              <T w="bold" style={{ fontSize: 16, color: 'rgba(0,0,0,.85)' }}>카카오로 시작하기</T>
+              <T w="bold" style={{ fontSize: 16, color: 'rgba(0,0,0,.85)' }}>{busy ? '로그인하는 중…' : '카카오로 시작하기'}</T>
             </Pressable>
             <Button variant="secondary" onPress={() => setStep('profile')}>가입 없이 게스트로 시작</Button>
-            <T style={{ fontSize: 12, color: C.inkMute, textAlign: 'center', marginTop: 4 }}>카카오로 시작하면 폰을 바꿔도 기록이 남아요 (곧 지원)</T>
+            <T style={{ fontSize: 12, color: C.inkMute, textAlign: 'center', marginTop: 4 }}>카카오로 시작하면 폰을 바꿔도 기록이 남아요</T>
           </View>
         )}
       </View>

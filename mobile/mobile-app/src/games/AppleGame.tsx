@@ -7,6 +7,7 @@ import { COLS, ROWS, normRect, rectCells, type AppleState, type Rect } from '@sh
 import { cleanRect } from '@shared/net/validate';
 import { Fit, PopIn, Shake, T } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { onEph, useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -68,7 +69,7 @@ export function AppleGame({ state, meId }: GameProps<AppleState>) {
       if (!s) return;
       const b = g.current.board;
       const sum = rectCells(s).reduce((a, i) => a + b[i], 0);
-      if (sum === 10) act(s);
+      if (sum === 10) { sfx.pop(); act(s); }
       else if (rectCells(s).filter((i) => b[i] > 0).length > 1) setBad((x) => x + 1);
       g.current.sel = null; setSel(null); sendSel(null, true);
     };

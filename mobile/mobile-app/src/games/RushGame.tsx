@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { rushProgress, type RushState } from '@shared/games/rush/engine';
 import { Fit, PopIn, Shake, T } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -38,7 +39,7 @@ export function RushGame({ state, meId, oppId }: GameProps<RushState>) {
               const done = v < me.next;
               const s = (w - 24) / 3;
               return (
-                <Pressable key={`${me.set}-${i}`} disabled={done} onPressIn={() => act({ cell: i })} accessibilityLabel={`숫자 ${v}`}
+                <Pressable key={`${me.set}-${i}`} disabled={done} onPressIn={() => { sfx.tap(); act({ cell: i }); }} accessibilityLabel={`숫자 ${v}`}
                   style={({ pressed }) => [{ width: s, height: s, borderRadius: R['3xl'], alignItems: 'center', justifyContent: 'center', backgroundColor: done ? C.lav100 : C.white, transform: [{ scale: done ? 0.95 : pressed ? 0.95 : 1 }] }, SHADOW.soft]}>
                   <T w="heavy" style={{ fontSize: 34, color: done ? C.lav300 : C.ink }}>{String(v)}</T>
                 </Pressable>

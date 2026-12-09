@@ -5,6 +5,7 @@ import { CARD_BACK, CARD_FACES } from '@shared/games/pairs/cards';
 import { PAIRS, TURN_MS, type PairsState } from '@shared/games/pairs/engine';
 import { Fit, PopIn, T } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -45,7 +46,7 @@ export function PairsGame({ state, t, meId, oppId }: GameProps<PairsState>) {
                 const wrong = isOpen && waiting && !own;
                 const ring = own ? (own === meId ? C.lav500 : C.peach400) : wrong ? '#E5483D' : isOpen ? C.butter400 : null;
                 return (
-                  <Pressable key={i} disabled={!myTurn || waiting || up} onPressIn={() => act({ cell: i })}
+                  <Pressable key={i} disabled={!myTurn || waiting || up} onPressIn={() => { sfx.flip(); act({ cell: i }); }}
                     style={({ pressed }) => ({ width: cw, aspectRatio: 3 / 4, transform: [{ scale: pressed ? 0.95 : 1 }] })}>
                     <PopIn k={up ? 'f' : 'b'} style={{ flex: 1 }}>
                       <Image source={up ? CARD_FACES[state.faces[face]] : CARD_BACK} style={{ width: '100%', height: '100%', opacity: !up && !myTurn ? 0.85 : 1 }} contentFit="contain" />

@@ -5,6 +5,7 @@ import { PanResponder, View, type PanResponderInstance } from 'react-native';
 import { BLOCK_COLORS, N, SHAPES, fits, previewClear, type BlockState } from '@shared/games/block/engine';
 import { PopIn, T } from '@/components/ui';
 import { C, R, SHADOW } from '@/design/theme';
+import { sfx } from '@/lib/sound';
 import { useRoom } from '@/store/room';
 import type { GameProps } from './OmokGame';
 
@@ -57,7 +58,7 @@ export function BlockGame({ state, meId, oppId }: GameProps<BlockState>) {
       });
     },
     onPanResponderMove: (_, g) => { const d = live.current.drag; if (d) setD({ ...d, x: g.moveX, y: g.moveY, target: targetFor(d.h, g.moveX, g.moveY) }); },
-    onPanResponderRelease: () => { const d = live.current.drag; if (d?.target) act({ h: d.h, r: d.target.r, c: d.target.c }); setD(null); },
+    onPanResponderRelease: () => { const d = live.current.drag; if (d?.target) sfx.tap(); if (d?.target) act({ h: d.h, r: d.target.r, c: d.target.c }); setD(null); },
     onPanResponderTerminate: () => setD(null),
   }))).current;
 

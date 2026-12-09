@@ -2,13 +2,14 @@
 // 게임 목록·코드 정규화는 웹 코드(@shared)를 그대로 사용, 화면만 RN으로 새로 그림
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GAMES, type GameMeta } from '@shared/games/registry';
 import { useLiveCounts } from '@shared/lib/live';
 import { normalizeCode } from '@shared/lib/rng';
 import { Avatar } from '@/components/Avatar';
+import { MatchSheet } from '@/components/MatchSheet';
 import { GameGuide, GameRules } from '@/components/GameInfo';
 import { GameIcon, IcBot, IcDice, IcNext, IcUsers } from '@/components/Icons';
 import { ProfileForm } from '@/components/ProfileForm';
@@ -26,7 +27,13 @@ export default function Home() {
   const router = useRouter();
   const createBotRoom = useRoom((s) => s.createBotRoom);
   // 봇이랑 연습: 서버 없이 폰 안에서 말랑봇과 2인 방 → 대기실에서 게임 고르기 (웹과 동일)
-  const startBot = async () => { await createBotRoom(); router.push('/room'); };
+  const startBot = async () => { if (await createBotRoom()) router.push('/room'); };
+  const busy = useRoom((s) => s.busy);
+  const roomError = useRoom((s) => s.error);
+  // 친구와 게임하기: 웹과 같은 Supabase 실시간 방 → 코드를 친구에게 보내면 웹·앱 어디서든 입장
+  const startOnline = async () => { if (await useRoom.getState().createRoom('supabase')) router.push('/room'); };
+  const join = async () => { if (await useRoom.getState().joinRoom(code)) { setJoinOpen(false); setCode(''); router.push('/room'); } };
+  const [matchOpen, setMatchOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [info, setInfo] = useState<GameMeta | null>(null);
@@ -36,14 +43,15 @@ export default function Home() {
   // 실시간 플레이 인원: 웹 lib/live.ts 그대로 사용 (같은 Supabase presence 채널 → 웹·앱 인원 합산)
   const live = useLiveCounts();
   // 방 만들기·입장·매칭: 다음 단계에서 웹 store·net(방장 판정, Realtime) 연결
-  const soon = (what: string) => showToast(`${what}은(는) 곧 연결돼요`);
+  // 방 연결 실패 메시지는 토스트로
+  useEffect(() => { if (roomError && !joinOpen) { showToast(roomError); useRoom.getState().setError(null); } }, [roomError, joinOpen, showToast]);
 
   const contentW = Math.min(width, 440) - 40;
   const cardW = (contentW - 20) / 3;
   const ctas = [
     { key: 'join', label: '코드로 참여', bg: '#ECE6FF', fg: '#7562D6', Icon: IcUsers, onPress: () => setJoinOpen(true) },
     // 어린이 모드에서는 랜덤 매칭 숨김 (웹과 동일)
-    ...(kid ? [] : [{ key: 'match', label: '랜덤 매칭', bg: '#FFF1C9', fg: '#C98A00', Icon: IcDice, onPress: () => soon('랜덤 매칭') }]),
+    ...(kid ? [] : [{ key: 'match', label: '랜덤 매칭', bg: '#FFF1C9', fg: '#C98A00', Icon: IcDice, onPress: () => setMatchOpen(true) }]),
     { key: 'bot', label: '봇이랑 연습', bg: '#DFF3D8', fg: '#4E9A3F', Icon: IcBot, onPress: startBot },
   ];
 
@@ -67,7 +75,7 @@ export default function Home() {
           <View style={{ marginTop: 8, marginBottom: 16 }}><Hero width={Math.min(285, contentW)} /></View>
 
           <View style={{ width: '100%', gap: 8 }}>
-            <Button onPress={() => soon('방 만들기')} style={{ minHeight: 58 }}>
+            <Button onPress={() => void startOnline()} disabled={busy} style={{ minHeight: 58 }}>
               <T w="bold" style={{ color: C.white, fontSize: 17 }}>친구와 게임하기</T>
               <IcNext color={C.white} />
             </Button>
@@ -124,11 +132,12 @@ export default function Home() {
       {/* 방 코드로 참여 */}
       <Sheet open={joinOpen} onClose={() => setJoinOpen(false)} title="방 코드로 참여">
         <TextInput
-          value={code} onChangeText={(v) => setCode(normalizeCode(v))} autoCapitalize="characters" autoCorrect={false} autoFocus
+          value={code} onChangeText={(v) => { setCode(normalizeCode(v)); if (roomError) useRoom.getState().setError(null); }} autoCapitalize="characters" autoCorrect={false} autoFocus
           placeholder="A7K3P9" placeholderTextColor={C.inkMute} accessibilityLabel="방 코드 6자리"
           style={{ height: 64, borderRadius: R['2xl'], backgroundColor: C.white, borderWidth: 1, borderColor: C.lav100, textAlign: 'center', fontSize: 28, letterSpacing: 8, fontFamily: F.heavy, color: C.ink }}
         />
-        <Button style={{ marginTop: 16 }} disabled={code.length !== 6} onPress={() => soon('방 입장')}>입장하기</Button>
+        {roomError && <T w="bold" style={{ marginTop: 8, fontSize: 14, color: '#C9433A', textAlign: 'center' }}>{roomError}</T>}
+        <Button style={{ marginTop: 16 }} disabled={code.length !== 6 || busy} onPress={() => void join()}>{busy ? '입장하는 중…' : '입장하기'}</Button>
       </Sheet>
 
       {/* 게임 소개 / 자세히 보기 */}
@@ -151,6 +160,7 @@ export default function Home() {
         <ProfileForm submitLabel="저장" onDone={() => setProfileOpen(false)} />
       </Sheet>
 
+      <MatchSheet open={matchOpen} onClose={() => setMatchOpen(false)} />
       <Toast />
     </SafeAreaView>
   );

@@ -30,10 +30,13 @@ interface ProfileState {
 
 export interface Settings {
   bgm: boolean; sfx: boolean; vibe: boolean;
+  /** 0~100 — 웹 settings 와 같은 기본값 */
+  bgmVol: number; sfxVol: number;
   notifyJoin: boolean; notifyReady: boolean; notifyRematch: boolean;
   analytics: boolean; lang: 'ko' | 'en' | 'ja';
 }
-const DEFAULT_SETTINGS: Settings = { bgm: true, sfx: true, vibe: true, notifyJoin: true, notifyReady: true, notifyRematch: true, analytics: true, lang: 'ko' };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DEFAULT_SETTINGS: Settings = { bgm: true, sfx: true, vibe: true, bgmVol: 70, sfxVol: 80, notifyJoin: true, notifyReady: true, notifyRematch: true, analytics: true, lang: 'ko' };
 
 export const useProfile = create<ProfileState>()(
   persist(
@@ -49,7 +52,12 @@ export const useProfile = create<ProfileState>()(
       pushHistory: (h) => set((st) => ({ history: [h, ...st.history.filter((x) => x.id !== h.id)].slice(0, 50) })),
       reset: () => set({ profile: null, kid: null, settings: DEFAULT_SETTINGS, history: [] }),
     }),
-    { name: 'momopang.profile', storage: createJSONStorage(() => AsyncStorage), merge: (saved, cur) => ({ ...cur, ...(saved as object), settings: { ...DEFAULT_SETTINGS, ...((saved as Partial<ProfileState>)?.settings ?? {}) } }) },
+    { name: 'momopang.profile', storage: createJSONStorage(() => AsyncStorage), merge: (saved, cur) => {
+      const sv = (saved ?? {}) as Partial<ProfileState>;
+      // 예전 버전이 만든 'p-xxxx' 기기 ID는 서버(uuid)에서 거절돼서 새 UUID로 교체
+      const deviceId = sv.deviceId && UUID_RE.test(sv.deviceId) ? sv.deviceId : cur.deviceId;
+      return { ...cur, ...sv, deviceId, settings: { ...DEFAULT_SETTINGS, ...(sv.settings ?? {}) } };
+    } },
   ),
 );
 
